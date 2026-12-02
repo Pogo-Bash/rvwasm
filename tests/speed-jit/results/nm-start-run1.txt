@@ -1,0 +1,24 @@
+T native-true-x50 1260
+T rv-true-x50 1120
+T rvinterp-true-x50 1080
+T rv-ls-x50 4260
+T rvinterp-ls-x50 3010
+T native-ls-x50 1270
+T native-true-x50 1190
+T rv-true-x50 1090
+T rvinterp-true-x50 1070
+T rv-ls-x50 4090
+T rvinterp-ls-x50 3020
+T native-ls-x50 1290
+T native-true-x50 1200
+T rv-true-x50 1070
+T rvinterp-true-x50 1070
+T rv-ls-x50 4100
+T rvinterp-ls-x50 3010
+T native-ls-x50 1280
+rv: 2708145 instructions
+rv: jit: of 70 ms since this thread's translator began, 5 ms went into making regions and 17 ms into the host compiling them
+rv: jit: 58 regions (1170 blocks, 6311 instructions, 360872 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: translated code ran 1988871 instructions (73%) in 14944 calls, with 16697 jumps from region to region
+rv: thread 1052 (busybox-rv64): 2708145 instructions, 73% of them translated; 58 regions, 5 ms making them, 17 ms compiling; left for the interpreter 14941 times; 0 regions let go of for room, 0 put o
+== start done

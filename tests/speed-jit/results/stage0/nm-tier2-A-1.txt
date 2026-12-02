@@ -1,0 +1,13 @@
+S getppid-later 389.1
+T lua-nochain-later 640
+T lua-later 590
+T coremark-later 550
+S getppid-later 366.4
+T lua-nochain-later 630
+T lua-later 600
+T coremark-later 560
+S getppid-later 369.1
+T lua-nochain-later 610
+T lua-later 610
+T coremark-later 560
+== tier done

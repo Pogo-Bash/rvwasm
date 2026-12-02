@@ -429,7 +429,7 @@ footer .legal{color:var(--sub0)}
 <div class="wn" id="wn" role="dialog" aria-modal="true" aria-labelledby="wn-title" hidden>
   <div class="wn-box">
     <h2 id="wn-title">what's new</h2>
-    <p>Native KDE apps are now the default: Konsole, Dolphin, Kate, System Settings and more open in 2&ndash;3 seconds after their first launch. Firefox now works too, though Chrome and Edge are faster. You can install KDE themes and widgets straight from Get New Stuff. Vulkan over WebGPU is available to try with <code>?exec=webgpu</code> in Chrome or Edge. The machine's network relay is now called rvRelay.</p>
+    <p>Much faster first visits. The desktop now needs about 190 MiB of downloads before it appears, instead of over 1.1 GiB: the disk's pieces travel compressed, and only what the boot actually reads is fetched first. The desktop and your first app are up sooner on slow connections, and a return visit no longer downloads the kernel and the boot image again. Every piece is checked against its hash, and Debian programs read and write files faster because system calls cost less.</p>
     <label class="wn-opt"><input type="checkbox" id="wn-never"> Don't show this again</label>
     <button type="button" class="wn-close" id="wn-ok">Close</button>
   </div>
@@ -439,7 +439,7 @@ footer .legal{color:var(--sub0)}
 (function () {
   // "what's new": once per update (KEY changes with the text); a failure anywhere leaves the page as it was
   try {
-    var KEY = "rv-whatsnew-2026-10-15", box = document.getElementById("wn");
+    var KEY = "rv-whatsnew-2026-11-11", box = document.getElementById("wn");
     if (!box) return;
     try { if (localStorage.getItem(KEY)) return; } catch (e) {}
     var never = document.getElementById("wn-never"), ok = document.getElementById("wn-ok"), back = document.activeElement, rest = document.querySelectorAll(".skip, nav.top, main, footer");

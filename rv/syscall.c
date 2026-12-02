@@ -2987,7 +2987,7 @@ static void strace_text(struct rv_cpu *cpu, uint64_t addr, char *out)
 
 void rv_syscall(struct rv_cpu *cpu)
 {
-	rv_stack_note("a system call");
+	rv_stack_note_call();
 	do_syscall(cpu);
 	/* What the host wrote into copies of the guest's buffers goes to the guest's pages (mm.c). */
 	if (__builtin_expect(cpu->nbounces, 0))

@@ -28,7 +28,6 @@
 
   const params = new URLSearchParams(location.search);
   const off = params.get("audio") === "0" || params.get("audio") === "off";
-  const version = Date.now();
   // The header's words (struct wasm_audio_header).
   const H_MAGIC = 0, H_STREAMS = 8, H_STREAM_SIZE = 12, H_STREAM_OFFSET = 16, H_VOLUME = 20, H_UNMUTED = 36,
         H_HOST_STATE = 48, H_HEARTBEAT = 52, H_LATENCY_US = 56, H_HOST_RATE = 60;
@@ -67,7 +66,7 @@
     }
     if (context && !off && !node && !nodeFailed) {
       nodeFailed = "loading";
-      context.audioWorklet.addModule("audio-worklet.js?v=" + version).then(() => {
+      context.audioWorklet.addModule("audio-worklet.js").then(() => {
         node = new AudioWorkletNode(context, "rv-audio", { numberOfInputs: 0, numberOfOutputs: 1,
                                                              outputChannelCount: [2] });
         node.connect(context.destination);

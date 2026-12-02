@@ -1,0 +1,14 @@
+--- a/src/qml/jsruntime/qv4compilationunitmapper_unix.cpp
++++ b/src/qml/jsruntime/qv4compilationunitmapper_unix.cpp
+@@ -55,7 +55,10 @@
+         return nullptr;
+     }
+ 
+-    void *ptr = mmap(nullptr, length, PROT_READ, MAP_SHARED, fd, /*offset*/0);
++    // MAP_PRIVATE, not MAP_SHARED: without an MMU (linux-wasm, branch nativeqt) the kernel refuses a shared mapping of a file that is
++    // not memory itself (an ext4 file: ENODEV, "No such device"), so no .qmlc was ever loaded and every QML file was compiled again at
++    // every start. A private read-only mapping is a copy of the file there; with an MMU it is the same pages as before.
++    void *ptr = mmap(nullptr, length, PROT_READ, MAP_PRIVATE, fd, /*offset*/0);
+     if (ptr == MAP_FAILED) {
+         *errorString = qt_error_string(errno);
+         return nullptr;

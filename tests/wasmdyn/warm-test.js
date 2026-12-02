@@ -25,6 +25,7 @@ const run = async (extra = {}) => {
     display: () => ({ windows }),
     launching: () => launching,
     connection: () => extra.connection || null,
+    workerHolds: extra.workerHolds,
     done: (k) => done.has(k), setDone: (k) => done.add(k), log: (m) => logs.push(m),
   };
   const r = await warmDisks(o);
@@ -45,5 +46,20 @@ const run = async (extra = {}) => {
   check(x.fetched.length === 0, "nothing on 3g");
   x = await run({ connection: { effectiveType: "4g" } });
   check(x.fetched.length === 5, "4g is fine");
+  // a disk with a boot set (manifest `panel`): its disk worker fetches after the panel, not this; with ?hold=0 it is as before
+  manifests["disk/release/manifest.json"].panel = [0, 1];
+  x = await run();
+  check(x.fetched.map((f) => f[1]).join(" ") === "https://b.example/disk/n0.bin https://b.example/disk/n1.bin https://b.example/disk/n3.bin", "a disk with a panel list is left to its disk worker: " + x.fetched.map((f) => f[1]).join(" "));
+  x = await run({ workerHolds: false });
+  check(x.fetched.length === 5, "?hold=0: the warm list is fetched as before");
+  // packed pieces are fetched packed (the manifest's `enc` and `packed` bitmap), the others whole
+  delete manifests["disk/release/manifest.json"].panel;
+  manifests["disk/release/manifest.json"].enc = "br";
+  manifests["disk/release/manifest.json"].packed = "2";   // 0010: piece 2 only
+  manifests["disk/nqs/manifest.json"].enc = "br";
+  manifests["disk/nqs/manifest.json"].packed = "5";       // 0101: pieces 1 and 3
+  x = await run();
+  check(x.fetched.map((f) => f[1]).join(" ") === "http://x.example/disk/h3.bin https://b.example/disk/n0.bin http://x.example/disk/h1.bin https://b.example/disk/n1.br.bin https://b.example/disk/n3.br.bin",
+        "packed pieces are fetched packed: " + x.fetched.map((f) => f[1]).join(" "));
   process.exit(failed ? 1 : 0);
 })();

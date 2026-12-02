@@ -411,7 +411,10 @@
 		}
 
 		# the disk: 1 MiB pieces (named by number, no extension) and a manifest, ranges and ETags from the file server.
-		# Not compressed: ext4's pieces are mostly already-compressed files, and the CPU is better kept for the relay.
+		# Not compressed here: this is the site's own fallback copy; the pieces the page really downloads come from the object
+		# storage, where tools/r2-publish.py --pack puts brotli-packed copies (HASH.br.bin, Content-Encoding br; about 3.5x smaller
+		# on the boot lists, measured 2026-11-10). A piece of the disks is not an already-compressed file: ext4's contents are mostly
+		# executables, libraries and QML, which compress well.
 		# No directory listing (file_server's browse is off: a directory answers 404).
 		handle_path /disk/* {
 			root * /dist/disk

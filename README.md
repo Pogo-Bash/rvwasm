@@ -91,6 +91,26 @@ Start button). The landing page (`site/`: `index.html`, `robots.txt`, `sitemap.x
 engines see; `/desktop` is the machine and is not indexed. Other switches: `?mem=MiB`, `?audio=0`, `?vdec=off`,
 `?exec=webgpu`, `?net=off`, `?fresh`.
 
+## Setup without Docker
+
+Two ways, both described in [docs/static-hosting.md](docs/static-hosting.md). Both start from the built release
+folder (the *dist*: `www/` and `disk/`), which `docker/release.sh` makes.
+
+- **One command with Python 3 (macOS or Linux):**
+
+  ```
+  python3 docker/serve.py --dist ./dist --site site --bind 127.0.0.1 --port 8080
+  ```
+
+  Open **http://localhost:8080/desktop**. Without a relay the machine runs with no network.
+- **Any static web host:** `tools/static-site.sh ./dist OUT` makes a folder (the page, `rv-site.json`, the disks, a
+  `_headers` file with the two headers the page needs) that you upload. `python3 tools/static-serve.py OUT 8080` serves
+  it on your computer the way a static host would. The host must be able to set the two response headers and must
+  serve HTTPS (or be `localhost`); a host that cannot set headers does not work. The machine has no network on a
+  static host: rvRelay is not static.
+
+No release archive is published yet; the dist has to be built.
+
 ## Network and DNS limitations
 
 The machine reaches the internet only through rvRelay, and the public rvRelay is **restricted on purpose**, so

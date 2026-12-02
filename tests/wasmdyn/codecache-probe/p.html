@@ -1,0 +1,24 @@
+<!doctype html><meta charset=utf-8><title>code cache probe</title>
+<script>
+// tests/wasmdyn/codecache-probe: one module (m.wasm, mkmod.py) compiled with compileStreaming(fetch()), then run in the way ?mode says:
+//   A  instantiated and run on the page          B  the Module posted to a Worker that instantiates and runs it
+//   D  B, and the Module also instantiated once on the page (not run there)
+// ?run=ms how long the loop runs; the page's result says the compile time and how many calls of hot() ran.
+const q = new URLSearchParams(location.search);
+const mode = q.get("mode") || "A", run = Number(q.get("run") || 8000);
+(async () => {
+  const t0 = performance.now();
+  const module = await WebAssembly.compileStreaming(fetch(q.get("file") || "m.wasm", { cache: q.get("cm") || "default" }));
+  const compile_ms = Math.round(performance.now() - t0);
+  const spin = (inst) => { const end = performance.now() + run; let n = 0; while (performance.now() < end) { inst.exports.hot(2000000n); n++; } return n; };
+  if (mode == "A") {
+    const inst = await WebAssembly.instantiate(module);
+    window.result = { mode, compile_ms, calls: spin(inst) };
+  } else {
+    if (mode == "D") { const inst = await WebAssembly.instantiate(module); inst.exports.cold(1); }
+    const w = new Worker("w.js");
+    w.onmessage = (e) => { window.result = { mode, compile_ms, calls: e.data }; };
+    w.postMessage({ module, run });
+  }
+})();
+</script>

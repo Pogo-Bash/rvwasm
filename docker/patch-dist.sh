@@ -35,7 +35,7 @@ S="$(cd "$(dirname "$0")/.." && pwd)"
 D=${1:?usage: patch-dist.sh DIST}
 W=$D/www
 [ -e "$W/dev.html" ] || { echo "patch-dist: no $W/dev.html" >&2; exit 1; }
-for f in dev.html probe.html disk-worker.js display.js gpu-exec.js vdec.js vdec-worker.js rvgpu-worker.js jitcache.js hostopen.js hostopen.css; do
+for f in dev.html probe.html audio.js disk-worker.js display.js gpu-exec.js vdec.js vdec-worker.js rvgpu-worker.js jitcache.js hostopen.js hostopen.css; do
 	cmp -s "$S/tools/www/$f" "$W/$f" || { cp "$S/tools/www/$f" "$W/$f"; echo "patch-dist: $f updated"; }
 done
 # The WebGPU executor's module (rvgpu.wasm + its loader), only from a stamped, clean build (tools/rvgpu-stamp-check.py, the rule of
@@ -59,6 +59,10 @@ if [ -d "$D/disk" ] && command -v python3 > /dev/null; then
 	(set -o pipefail; python3 "$S/tools/r2-publish.py" "$D" --boot-only --boot-dir "$S/docker/boot" | sed "s/^r2-publish:/patch-dist:/")
 fi
 img=$W/initramfs-wasm64_nommu.cpio.gz
+# /dev in the image (nodes, directories, links): tools/cpio-devnodes.py, whatever RV_ONLY says (it only adds what /init made at every boot).
+# It runs AFTER the files below are appended, not before: GNU cpio -A cannot append to an archive that has its entries
+# ("cpio: premature end of file" on the second append, so a deploy of a tree with two stale files stopped half way, 2026-11-05).
+devnodes() { [ ! -f "$img" ] || python3 "$S/tools/cpio-devnodes.py" "$img" | sed "s/^cpio-devnodes:/patch-dist:/"; }
 # Files of this tree the boot image must carry, as "path in the image:path in the tree". The desktop script: the
 # machine runs the boot image's copy, not the disk's (tools/debian-enter binds /usr/lib/wlserver/desktop over it).
 files="init:tools/initramfs-init usr/lib/wlserver/desktop:tools/x/desktop bin/debian:tools/debian-enter usr/lib/wlserver/plasmashell.js:wlserver/plasmashell.js"
@@ -116,6 +120,7 @@ for e in $files; do
 done
 if [ -z "$stale" ]; then
 	echo "patch-dist: the boot image has this tree's files already"
+	devnodes
 	exit 0
 fi
 tmp=$(mktemp -d)
@@ -145,3 +150,4 @@ for e in $stale; do
 done
 gzip -c "$tmp/i.cpio" > "$img.tmp"
 mv "$img.tmp" "$img"
+devnodes

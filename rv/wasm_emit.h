@@ -145,12 +145,36 @@ enum {
 	W_ATOMIC_XOR = 0x3a, W_ATOMIC_XCHG = 0x41, W_ATOMIC_CMPXCHG = 0x48,
 };
 
-static inline void w_atomic(struct wbuf *b, uint8_t op, int wide, uint64_t offset)
+/*
+ * (speed-jit, a measuring tool: RV_JIT_FLAT's variants that keep the guest in
+ * a memory of its own.) Which memory the emulator's own accesses name: 0
+ * unless the guest's memory is the module's first. Then every memory
+ * instruction names its memory (the multi-memory form: bit 6 of the alignment
+ * field, the index after it).
+ */
+static uint32_t w_memidx_main __attribute__((unused));
+
+static inline void w_memarg(struct wbuf *b, uint32_t align_log2, uint32_t memidx, uint64_t offset)
+{
+	if (memidx) {
+		w_uleb(b, align_log2 | 0x40);
+		w_uleb(b, memidx);
+	} else {
+		w_uleb(b, align_log2);
+	}
+	w_uleb(b, offset);
+}
+
+static inline void w_atomic_in(struct wbuf *b, uint8_t op, int wide, uint32_t memidx, uint64_t offset)
 {
 	w_byte(b, W_ATOMIC_PREFIX);
 	w_uleb(b, (uint64_t)op + (wide ? 1 : 0));
-	w_uleb(b, wide ? 3 : 2);
-	w_uleb(b, offset);
+	w_memarg(b, wide ? 3 : 2, memidx, offset);
+}
+
+static inline void w_atomic(struct wbuf *b, uint8_t op, int wide, uint64_t offset)
+{
+	w_atomic_in(b, op, wide, w_memidx_main, offset);
 }
 
 /*
@@ -176,11 +200,15 @@ static inline void w_f64(struct wbuf *b, double v)
 }
 
 /* A load or store on the (64-bit) memory: alignment as log2, then the offset. */
-static inline void w_mem(struct wbuf *b, uint8_t op, uint32_t align_log2, uint64_t offset)
+static inline void w_mem_in(struct wbuf *b, uint8_t op, uint32_t align_log2, uint32_t memidx, uint64_t offset)
 {
 	w_byte(b, op);
-	w_uleb(b, align_log2);
-	w_uleb(b, offset);
+	w_memarg(b, align_log2, memidx, offset);
+}
+
+static inline void w_mem(struct wbuf *b, uint8_t op, uint32_t align_log2, uint64_t offset)
+{
+	w_mem_in(b, op, align_log2, w_memidx_main, offset);
 }
 
 static inline void w_br(struct wbuf *b, uint8_t op, uint32_t depth)

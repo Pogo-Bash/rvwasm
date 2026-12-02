@@ -1,0 +1,116 @@
+# Not kept (stage 0, Board/speed/stage0.md section 3): a region's own first module kept by the page by content, as
+# batches are, and table slots taken 64 at a time. Large in a node-machine (node 22), no gain in Chrome 154 and
+# about 1 ms more per process start there. First the stage for tools/patch-runtime.py, then what it does to the
+# built linux-worker.js of the release dist.
+
+diff --git a/tools/patch-runtime.py b/tools/patch-runtime.py
+index 63934a1..a9f9bbe 100755
+--- a/tools/patch-runtime.py
++++ b/tools/patch-runtime.py
+@@ -345,6 +345,16 @@ Usage: patch-runtime.py path/to/linux-wasm/runtime
+    ring when the state changes and every 3 seconds. The IP stack ignores it; nq-networkmanager (nativeqt/shared/extra/
+    nqnetworkmanager) reads it through a packet socket and shows the relay to plasma-nm as the one Wi-Fi network, rvRelay,
+    connected or not. Nothing is sent when the page has no relay.
++34. A region's own module shared by content, and table slots taken 64 at a time (linux-worker.js; speed program,
++   Board/speed/stage0.md). Item 29 keeps the modules of batches of regions for the page, by a key of their
++   bytes, so that a program started again is given modules the engine has compiled (and optimized) already. A
++   region's first module, the one of its own that rv makes before any batch, was not kept: every process
++   compiled it again, 0.2 to 0.3 ms each, more than a short program's translated code gives back (ls -l: 57 of
++   them; with the JIT 57 ms, without 40, in a node-machine). Now it is keyed and kept like a batch (the same
++   budget, ?jitkeep; ?jitshare=0 turns both off). And a new region's slot comes from 64 that the table is grown
++   by at once: table.grow(1) copies the table (and in older engines every instance's copy of it) each time.
++   The slots are given out in rising order (rv/jit.c counts on that) and those taken ahead are forgotten when
++   the Worker gets another program.
+ """
+ import sys
+ 
+@@ -3159,6 +3169,10 @@ def main():
+     patch_file(runtime + "/linux.js", "the relay's state for the machine (main)", "net_status_state",
+                [(NETSTAT_MAIN_OLD, NETSTAT_MAIN_NEW)])
+ 
++    patch_file(worker, "a region's own module shared by content (worker)", "jit_slot_next",
++               [(JITSINGLE_KEY_OLD, JITSINGLE_KEY_NEW), (JITSINGLE_GROW_OLD, JITSINGLE_GROW_NEW),
++                (JITSINGLE_DECL_OLD, JITSINGLE_DECL_NEW), (JITSINGLE_PROGRAM_OLD, JITSINGLE_PROGRAM_NEW)])
++
+ 
+ 
+ # (28) Dynamic libraries on by default in a page (Firefox too, since 31), ?dl=0 off, ?dl=1 on anywhere; os.dl.warm for the page's background
+@@ -3319,6 +3333,34 @@ FFCAP_PROGRAM_NEW = "        user_executable = firefox_compile_retry_async(() =>
+ FFCAP_GATE_OLD = '  return DEFAULT_ON && typeof document != "undefined" && !/Firefox\\//.test(user_agent || "");\n'
+ FFCAP_GATE_NEW = '  // Firefox is no longer left out: its code cap is kept by the JIT budget and the sharing rules of item 31.\n  return DEFAULT_ON && typeof document != "undefined";\n'
+ 
++# (34) A region's own module shared by content like a batch's; table slots 64 at a time.
++JITSINGLE_KEY_OLD = "                const shared_key = jit_share && Number(slot) <= -16 ? jit_key(start, Number(len)) : null;\n"
++JITSINGLE_KEY_NEW = """                // (34) ... and a region's own module the same way: a short program is mostly regions' first modules.
++                const shared_key = jit_share ? jit_key(start, Number(len)) : null;
++"""
++JITSINGLE_GROW_OLD = """                if (index < 0) {
++                  index = table.grow(1);
++                } else if (index < program_slots && !sigfix_off) {
++"""
++JITSINGLE_GROW_NEW = """                if (index < 0) {
++                  // (34) Slots 64 at a time, given out in rising order.
++                  if (jit_slot_next >= jit_slot_end) {
++                    jit_slot_next = table.grow(64);
++                    jit_slot_end = jit_slot_next + 64;
++                  }
++                  index = jit_slot_next++;
++                } else if (index < program_slots && !sigfix_off) {
++"""
++JITSINGLE_DECL_OLD = "  let jit_shared = new Map();\n"
++JITSINGLE_DECL_NEW = """  let jit_shared = new Map();
++  /// (34) Slots of the program's table taken ahead for regions: the next to give out, and where they end.
++  let jit_slot_next = 0, jit_slot_end = 0;
++"""
++JITSINGLE_PROGRAM_OLD = "          program_slots = user_executable_imports.env.__indirect_function_table.length;\n"
++JITSINGLE_PROGRAM_NEW = """          program_slots = user_executable_imports.env.__indirect_function_table.length;
++          jit_slot_next = jit_slot_end = 0;  // (34) (the slots taken ahead were another program's table's)
++"""
++
+ 
+ if __name__ == "__main__":
+     main()
+
+--- built/linux-worker.js	2026-10-14 01:35:13
++++ patched/linux-worker.js	2026-11-10 16:34:58
+@@ -37,6 +37,8 @@
+   /// started: init, assign) and every one this Worker compiled (told to the main thread at once). Taking a module
+   /// from here instead of compiling the same bytes again is what a program started twice, or by two processes, saves.
+   let jit_shared = new Map();
++  /// (34) Slots of the program's table taken ahead for regions: the next to give out, and where they end.
++  let jit_slot_next = 0, jit_slot_end = 0;
+   let jit_share = true;
+   /// The bound on modules compiled at once, all Workers together: [0] how many may, 0 for any number, [1] how many are.
+   let jit_gate = null;
+@@ -1280,7 +1282,8 @@
+                 const start = Number(ptr);
+                 // (29) A batch of regions is compiled once for the page, by content: the same batch made by another
+                 // process (the same program again) is the same bytes, so the module the page has is the one taken.
+-                const shared_key = jit_share && Number(slot) <= -16 ? jit_key(start, Number(len)) : null;
++                // (34) ... and a region's own module the same way: a short program is mostly regions' first modules.
++                const shared_key = jit_share ? jit_key(start, Number(len)) : null;
+                 let module = shared_key ? jit_shared.get(shared_key) : undefined;
+                 const how = module ? "hit" : "compile";
+                 const t0 = performance.now();
+@@ -1335,7 +1338,12 @@
+                 }
+                 let index = Number(slot);
+                 if (index < 0) {
+-                  index = table.grow(1);
++                  // (34) Slots 64 at a time, given out in rising order.
++                  if (jit_slot_next >= jit_slot_end) {
++                    jit_slot_next = table.grow(64);
++                    jit_slot_end = jit_slot_next + 64;
++                  }
++                  index = jit_slot_next++;
+                 } else if (index < program_slots && !sigfix_off) {
+                   log("__rv_jit_install error: asked to put a region into slot " + index + ", one of the program's own: refused (18)");
+                   return Ulong(-1);
+@@ -1594,6 +1602,7 @@
+           }
+           user_executable_instance = instance;
+           program_slots = user_executable_imports.env.__indirect_function_table.length;
++          jit_slot_next = jit_slot_end = 0;  // (34) (the slots taken ahead were another program's table's)
+           return instance;
+         });
+ 

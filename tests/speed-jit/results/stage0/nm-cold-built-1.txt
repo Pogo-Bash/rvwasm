@@ -1,0 +1,16 @@
+T ls-nojit-x5 230
+T grep-nojit-x5 90
+T ls-first-x1 90
+T ls-next-x5 310
+T ls-later-x5 290
+T grep-first-x1 30
+T grep-next-x5 90
+T ls-nojit-x5 210
+T grep-nojit-x5 90
+== cold done
+T true-before 830
+T true-before 830
+T fill 600
+T true-after 800
+T true-after 830
+== keep done

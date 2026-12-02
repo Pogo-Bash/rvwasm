@@ -1,0 +1,45 @@
+T dd4k-scan512 490
+T dd64-scan512 460
+T lslR-scan512 220
+T dd4k-scan8 470
+T dd64-scan8 470
+T lslR-scan8 210
+T dd4k-native 210
+T dd64-native 200
+S 512 sysloop getppid 300000 275021000 916.7
+S 8 sysloop getppid 300000 272806000 909.3
+S native sysloop getppid 300000 106153000 353.8
+T dd4k-scan512 480
+T dd64-scan512 470
+T lslR-scan512 210
+T dd4k-scan8 480
+T dd64-scan8 470
+T lslR-scan8 200
+T dd4k-native 210
+T dd64-native 210
+S 512 sysloop getppid 300000 273865000 912.8
+S 8 sysloop getppid 300000 276339000 921.1
+S native sysloop getppid 300000 105559000 351.8
+T dd4k-scan512 480
+T dd64-scan512 460
+T lslR-scan512 220
+T dd4k-scan8 480
+T dd64-scan8 470
+T lslR-scan8 210
+T dd4k-native 220
+T dd64-native 200
+S 512 sysloop getppid 300000 276282000 920.9
+S 8 sysloop getppid 300000 274259000 914.1
+S native sysloop getppid 300000 108255000 360.8
+T dd4k-scan512 480
+T dd64-scan512 470
+T lslR-scan512 210
+T dd4k-scan8 510
+T dd64-scan8 470
+T lslR-scan8 220
+T dd4k-native 210
+T dd64-native 210
+S 512 sysloop getppid 300000 275151000 917.1
+S 8 sysloop getppid 300000 276111000 920.3
+S native sysloop getppid 300000 109032000 363.4
+== scan2 done

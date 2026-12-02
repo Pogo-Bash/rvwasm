@@ -113,6 +113,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 
 #include "rv.h"
@@ -439,6 +440,16 @@ struct rv_jit {
 	 */
 	uint64_t flatmem;
 	int flatmem_on;
+	/*
+	 * RV_JIT_FLAT=name (speed-jit; the native build, with RV_JIT_DUMP, for
+	 * tools/region-bench.js only: nothing checks, nothing faults). What a
+	 * guest whose memory is one piece would cost per access, in the shapes
+	 * such a design could take (FLAT_*). The names with an x at the end have
+	 * the guest's memory as the module's first memory and the emulator's as
+	 * its second.
+	 */
+	int flat;
+	uint32_t flat_gmem;		/* the index of the guest's memory in the module (0: the one memory there is) */
 	int pcache_slots;	/* registers with a translation cache per region (RV_JIT_PCACHE, at most PCACHE_SLOTS) */
 
 	uint64_t stat_regions, stat_blocks, stat_insns, stat_bytes, stat_flushes, stat_failed;
@@ -478,6 +489,7 @@ struct rv_jit {
 	uint64_t stat_ran, stat_calls;	/* guest instructions run by translated code, in how many calls */
 	uint64_t lap[4];		/* (with -v or RV_JIT_LOG) ns in the last region's build_region(), store lookup, function, module */
 	uint64_t stat_ns_translate, stat_ns_install, stat_ns_start;	/* (with -v) time making regions, time the host took to compile them, when the thread's JIT began */
+	uint64_t stat_ns_batch;		/* (with -v) time batch_make() took, the host's compiling of the batches in it */
 	/* With -v: where execution went when a region was left. */
 	uint64_t stat_to_self, stat_to_self_displaced, stat_to_other, stat_to_interp, stat_budget;
 	uint64_t stat_chained;		/* jumps from region to region (counted by code made with -v) */
@@ -2013,6 +2025,40 @@ static void check_access_as(struct gen *g, const struct jit_insn *insn, uint32_t
 static void call_helper(struct gen *g, int helper);
 
 /*
+ * RV_JIT_FLAT's shapes. In all of them the guest's memory is one piece and
+ * an address needs no table:
+ *   l64   in the emulator's memory (the one shared 64-bit memory), at a
+ *         distance that is the process's, read when the region is called:
+ *         host = addr + distance;
+ *   l64g  the same, behind one comparison with the end of the piece (what
+ *         is beyond it, a reservation or shared memory, would go the slow way);
+ *   m64   in a 64-bit memory of the process's own: the address is the offset;
+ *   m32   in a 32-bit memory of the process's own: the low half of the
+ *         address is the offset, the high half is not looked at;
+ *   m32b  the same, leaving for the interpreter when the high half is not 0;
+ *   m32s  the same, an address at or past 0xffff0000 made one that the
+ *         engine traps on instead (no branch).
+ * And one that still checks, what MMU-P4 measured (Board/mmu/tasks/MMU-P4):
+ *   pb    in the emulator's memory at a constant distance (RV_JIT_FLATMEM's),
+ *         after a look at one byte per page that says whether the page may
+ *         be read (bit 0) and written (bit 1) as it stands: a table of bytes
+ *         at cpu->map here, the index clamped to cpu->npages, whose byte
+ *         allows nothing. No test for an access across two pages (MMU-P4's
+ *         mode 1 keeps that in the byte). With OFF_HOIST clear the look is
+ *         shared by a block's accesses through one register, as the page
+ *         table's is.
+ */
+enum { FLAT_NONE, FLAT_L64, FLAT_L64G, FLAT_PB, FLAT_M64, FLAT_M32, FLAT_M32B, FLAT_M32S };
+#define FLAT_IS32(f)	((f) >= FLAT_M32)
+#define FLAT_OWN(f)	((f) >= FLAT_M64)	/* the guest has a memory of its own */
+
+/* The host address of a checked access, as the memory instruction wants it. */
+static void guest_host(struct gen *g);
+/* A load or store of the guest's memory at it. */
+static void w_gmem(struct gen *g, uint8_t op);
+static void w_gatomic(struct gen *g, uint8_t op, int wide);
+
+/*
  * Which registers get a translation cache: the PCACHE_SLOTS (or RV_JIT_PCACHE)
  * that address memory most in the region, by a count of the instructions.
  * The cache lives in locals; a local for every register was tried, and
@@ -2025,7 +2071,7 @@ static void cache_slots(struct gen *g)
 	int slots = g->cpu->jit->pcache_slots;
 
 	memset(g->cache_slot, -1, sizeof(g->cache_slot));
-	if (!slots || (g->cpu->jit->off & OFF_PCACHE) || g->cpu->jit->flatmem_on || g->cpu->jit->tag)
+	if (!slots || (g->cpu->jit->off & OFF_PCACHE) || g->cpu->jit->flatmem_on || g->cpu->jit->flat || g->cpu->jit->tag)
 		return;
 	for (int i = 0; i < g->r->ninsns; i++) {
 		uint32_t raw = g->r->insns[i].raw;
@@ -2179,6 +2225,101 @@ static void check_access_as(struct gen *g, const struct jit_insn *insn, uint32_t
 		w_local(b, W_LOCAL_SET, L_HOST);
 		return;
 	}
+	switch (g->cpu->jit->flat) {
+	case FLAT_NONE:
+		break;
+	case FLAT_PB: {
+		int member = role == ACC_MEMBER;
+
+		if (member) {
+			/* Not in the page the group was looked up for: the look again, for this access. */
+			w_local(b, W_LOCAL_GET, L_ADDR);
+			w_local(b, W_LOCAL_GET, L_CPAGE(s));
+			w_op(b, W_I64_SUB);
+			w_i64(b, RV_PAGE_SIZE - size);
+			w_op(b, W_I64_GT_U);
+			hint(g, HS_ACCESS, 0);
+			w_byte(b, W_IF);
+			w_byte(b, W_TYPE_VOID);
+		}
+		/* pb[min(addr >> 12, npages)] must have every bit of prot */
+		w_local(b, W_LOCAL_GET, L_ADDR);
+		w_i64(b, RV_PAGE_SHIFT);
+		w_op(b, W_I64_SHR_U);
+		w_local(b, W_LOCAL_TEE, L_HOST);
+		w_local(b, W_LOCAL_GET, L_NPAGES);
+		w_local(b, W_LOCAL_GET, L_HOST);
+		w_local(b, W_LOCAL_GET, L_NPAGES);
+		w_op(b, W_I64_LT_U);
+		w_op(b, W_SELECT);
+		w_local(b, W_LOCAL_GET, L_MAP);
+		w_op(b, W_I64_ADD);
+		w_mem(b, W_I32_LOAD8_U, 0, 0);
+		w_i32(b, (int32_t)prot);
+		w_op(b, W_I32_AND);
+		w_i32(b, (int32_t)prot);
+		w_op(b, W_I32_NE);
+		hint(g, HS_ACCESS, 0);
+		w_byte(b, W_IF);
+		w_byte(b, W_TYPE_VOID);
+		bail(g, insn, not_run, member ? 2 : 1);
+		w_op(b, W_END);
+		if (member)
+			w_op(b, W_END);
+		if (role == ACC_FIRST) {
+			w_local(b, W_LOCAL_GET, L_ADDR);
+			w_i64(b, ~(RV_PAGE_SIZE - 1));
+			w_op(b, W_I64_AND);
+			w_local(b, W_LOCAL_SET, L_CPAGE(s));
+		}
+		w_local(b, W_LOCAL_GET, L_ADDR);
+		w_i64(b, g->cpu->jit->flatmem);
+		w_op(b, W_I64_ADD);
+		w_local(b, W_LOCAL_SET, L_HOST);
+		return;
+	}
+	case FLAT_L64G:
+		/* (L_NPAGES is the end of the piece less 8 here, in bytes: tools/region-bench.js.) */
+		w_local(b, W_LOCAL_GET, L_ADDR);
+		w_local(b, W_LOCAL_GET, L_NPAGES);
+		w_op(b, W_I64_GE_U);
+		hint(g, HS_ACCESS, 0);
+		w_byte(b, W_IF);
+		w_byte(b, W_TYPE_VOID);
+		bail(g, insn, not_run, 1);
+		w_op(b, W_END);
+		/* fall through */
+	case FLAT_L64:
+		w_local(b, W_LOCAL_GET, L_ADDR);
+		w_local(b, W_LOCAL_GET, L_MAP);
+		w_op(b, W_I64_ADD);
+		w_local(b, W_LOCAL_SET, L_HOST);
+		return;
+	case FLAT_M32B:
+		w_local(b, W_LOCAL_GET, L_ADDR);
+		w_i64(b, 0xffffffffULL);
+		w_op(b, W_I64_GT_U);
+		hint(g, HS_ACCESS, 0);
+		w_byte(b, W_IF);
+		w_byte(b, W_TYPE_VOID);
+		bail(g, insn, not_run, 1);
+		w_op(b, W_END);
+		/* fall through */
+	case FLAT_M64:
+	case FLAT_M32:
+		w_local(b, W_LOCAL_GET, L_ADDR);
+		w_local(b, W_LOCAL_SET, L_HOST);
+		return;
+	case FLAT_M32S:
+		w_local(b, W_LOCAL_GET, L_ADDR);
+		w_i64(b, 0xfffffff0ULL);
+		w_local(b, W_LOCAL_GET, L_ADDR);
+		w_i64(b, 0xffff0000ULL);
+		w_op(b, W_I64_LT_U);
+		w_op(b, W_SELECT);
+		w_local(b, W_LOCAL_SET, L_HOST);
+		return;
+	}
 
 	if (role == ACC_MEMBER) {
 		/* addr - page >u 4096 - size: not in the page the group was checked for (or across its end) */
@@ -2310,6 +2451,23 @@ static void effective_address(struct gen *g, uint32_t rs1, int64_t imm)
 		w_op(g->b, W_I64_ADD);
 	}
 	w_local(g->b, W_LOCAL_SET, L_ADDR);
+}
+
+static void guest_host(struct gen *g)
+{
+	w_local(g->b, W_LOCAL_GET, L_HOST);
+	if (FLAT_IS32(g->cpu->jit->flat))
+		w_op(g->b, W_I32_WRAP_I64);
+}
+
+static void w_gmem(struct gen *g, uint8_t op)
+{
+	w_mem_in(g->b, op, 0, g->cpu->jit->flat_gmem, 0);
+}
+
+static void w_gatomic(struct gen *g, uint8_t op, int wide)
+{
+	w_atomic_in(g->b, op, wide, g->cpu->jit->flat_gmem, 0);
 }
 
 /* Leaves the 32-bit result of the value on the stack sign-extended to 64 bits. */
@@ -3651,8 +3809,8 @@ static void gen_insn(struct gen *g, const struct jit_insn *insn, uint32_t not_ru
 
 		effective_address(g, rs1, IMM_I(i));
 		check_access(g, insn, not_run, 1u << (f3 & 3), RV_PROT_READ, rs1);
-		w_local(b, W_LOCAL_GET, L_HOST);
-		w_mem(b, op[f3], 0, 0);
+		guest_host(g);
+		w_gmem(g, op[f3]);
 		set_reg(g, rd);
 		break;
 	}
@@ -3662,9 +3820,9 @@ static void gen_insn(struct gen *g, const struct jit_insn *insn, uint32_t not_ru
 
 		effective_address(g, rs1, IMM_S(i));
 		check_access(g, insn, not_run, 1u << f3, RV_PROT_WRITE, rs1);
-		w_local(b, W_LOCAL_GET, L_HOST);
+		guest_host(g);
 		get_reg(g, rs2);
-		w_mem(b, op[f3], 0, 0);
+		w_gmem(g, op[f3]);
 		break;
 	}
 
@@ -3747,7 +3905,7 @@ static void gen_insn(struct gen *g, const struct jit_insn *insn, uint32_t not_ru
 		break;
 
 	case 0x2f: { /* The A extension, as in the interpreter (exec_atomic()): the host's atomic operations. */
-		const uint64_t mem = 0;	/* (the operations take the host address, from L_HOST) */
+		/* (the operations take the host address, from L_HOST) */
 		uint32_t f5 = i >> 27;
 		int wide = f3 == 3;
 		static const uint8_t rmw[16] = {
@@ -3761,8 +3919,8 @@ static void gen_insn(struct gen *g, const struct jit_insn *insn, uint32_t not_ru
 
 		if (f5 == 0x02) {
 			/* LR: the value, and a note of where it was read and what it was. */
-			w_local(b, W_LOCAL_GET, L_HOST);
-			w_atomic(b, W_ATOMIC_LOAD, wide, mem);
+			guest_host(g);
+			w_gatomic(g, W_ATOMIC_LOAD, wide);
 			if (!wide)
 				w_op(b, W_I64_EXTEND_I32_S);
 			w_local(b, W_LOCAL_SET, L_TMP);
@@ -3795,7 +3953,7 @@ static void gen_insn(struct gen *g, const struct jit_insn *insn, uint32_t not_ru
 			w_byte(b, W_IF);
 			w_byte(b, W_TYPE_I64);
 			/* What is there now (and replaced, if it is the value noted)... */
-			w_local(b, W_LOCAL_GET, L_HOST);
+			guest_host(g);
 			w_local(b, W_LOCAL_GET, L_CPU);
 			w_mem(b, W_I64_LOAD, 3, offsetof(struct rv_cpu, lr_value));
 			if (!wide)
@@ -3803,7 +3961,7 @@ static void gen_insn(struct gen *g, const struct jit_insn *insn, uint32_t not_ru
 			get_reg(g, rs2);
 			if (!wide)
 				w_op(b, W_I32_WRAP_I64);
-			w_atomic(b, W_ATOMIC_CMPXCHG, wide, mem);
+			w_gatomic(g, W_ATOMIC_CMPXCHG, wide);
 			if (!wide)
 				w_op(b, W_I64_EXTEND_I32_S);
 			/* ... is not the value noted: 1. */
@@ -3817,11 +3975,11 @@ static void gen_insn(struct gen *g, const struct jit_insn *insn, uint32_t not_ru
 			set_reg(g, rd);
 		} else {
 			/* AMOSWAP, AMOADD, AMOXOR, AMOOR, AMOAND: rd is what was there. */
-			w_local(b, W_LOCAL_GET, L_HOST);
+			guest_host(g);
 			get_reg(g, rs2);
 			if (!wide)
 				w_op(b, W_I32_WRAP_I64);
-			w_atomic(b, rmw[f5 & 15], wide, mem);
+			w_gatomic(g, rmw[f5 & 15], wide);
 			if (!wide)
 				w_op(b, W_I64_EXTEND_I32_S);
 			set_reg(g, rd);
@@ -3833,13 +3991,13 @@ static void gen_insn(struct gen *g, const struct jit_insn *insn, uint32_t not_ru
 		effective_address(g, rs1, IMM_I(i));
 		check_access(g, insn, not_run, f3 == 2 ? 4 : 8, RV_PROT_READ, rs1);
 		freg_put_begin(g);
-		w_local(b, W_LOCAL_GET, L_HOST);
+		guest_host(g);
 		if (f3 == 2) {
-			w_mem(b, W_I64_LOAD32_U, 0, 0);
+			w_gmem(g, W_I64_LOAD32_U);
 			w_i64(b, 0xffffffff00000000ULL);
 			w_op(b, W_I64_OR);
 		} else {
-			w_mem(b, W_I64_LOAD, 0, 0);
+			w_gmem(g, W_I64_LOAD);
 		}
 		freg_put_end(g, rd);
 		break;
@@ -3847,9 +4005,9 @@ static void gen_insn(struct gen *g, const struct jit_insn *insn, uint32_t not_ru
 	case 0x27: /* STORE-FP: FSW and FSD */
 		effective_address(g, rs1, IMM_S(i));
 		check_access(g, insn, not_run, f3 == 2 ? 4 : 8, RV_PROT_WRITE, rs1);
-		w_local(b, W_LOCAL_GET, L_HOST);
+		guest_host(g);
 		freg_get(g, rs2);
-		w_mem(b, f3 == 2 ? W_I64_STORE32 : W_I64_STORE, 0, 0);
+		w_gmem(g, f3 == 2 ? W_I64_STORE32 : W_I64_STORE);
 		break;
 
 	case 0x43: case 0x47: case 0x4b: case 0x4f: /* FMADD, FMSUB, FNMSUB, FNMADD */
@@ -4783,6 +4941,27 @@ static void gen_xlat_fn(struct wbuf *b)
 
 /* Wrap the body into a complete module in jit->module. */
 /* The start of every module of regions: the header, the types and the imports. */
+/* RV_JIT_FLAT, for gen_module_head(): the shape, and which of the module's memories is the guest's. */
+static int head_flat;
+static uint32_t head_gmem;
+
+/* The guest's own memory (RV_JIT_FLAT's m shapes): "env" "gmem", shared, 32 or 64 bits. */
+static void import_gmem(struct wbuf *tmp)
+{
+	w_name(tmp, "env");
+	w_name(tmp, "gmem");
+	w_byte(tmp, 0x02);
+	if (FLAT_IS32(head_flat)) {
+		w_byte(tmp, 0x03);		/* has a maximum, shared */
+		w_uleb(tmp, 0);
+		w_uleb(tmp, 0xffff);		/* 4 GiB less a page: 0xfffffff0 is never in it (m32s) */
+	} else {
+		w_byte(tmp, 0x07);
+		w_uleb(tmp, 0);
+		w_uleb(tmp, 0x40000);
+	}
+}
+
 static void gen_module_head(struct wbuf *m)
 {
 	static uint8_t tmp_data[1024];
@@ -4806,19 +4985,23 @@ static void gen_module_head(struct wbuf *m)
 
 	/* Imports: the helpers, the shared 64-bit memory, the process's function table. */
 	tmp.len = 0;
-	w_uleb(&tmp, N_HELPERS + 2);
+	w_uleb(&tmp, N_HELPERS + 2 + (FLAT_OWN(head_flat) ? 1 : 0));
 	for (int h = 0; h < N_HELPERS; h++) {
 		w_name(&tmp, "rv");
 		w_name(&tmp, helpers[h]);
 		w_byte(&tmp, 0x00);
 		w_uleb(&tmp, h >= H_FP ? 2 : 1);
 	}
+	if (FLAT_OWN(head_flat) && head_gmem == 0)
+		import_gmem(&tmp);
 	w_name(&tmp, "env");
 	w_name(&tmp, "memory");
 	w_byte(&tmp, 0x02);
 	w_byte(&tmp, 0x07);		/* has a maximum, shared, 64-bit */
 	w_uleb(&tmp, 0);
 	w_uleb(&tmp, 0x40000);		/* what programs on Linux/Wasm are linked with */
+	if (FLAT_OWN(head_flat) && head_gmem != 0)
+		import_gmem(&tmp);
 	w_name(&tmp, "env");
 	w_name(&tmp, "table");
 	w_byte(&tmp, 0x01);
@@ -4959,7 +5142,7 @@ static void gen_func(struct rv_cpu *cpu, struct rv_jit *jit)
 	int pcache_on;
 	size_t at_body;
 
-	pcache_on = jit->pcache_slots && !(jit->off & OFF_PCACHE) && !jit->flatmem_on && !jit->tag;
+	pcache_on = jit->pcache_slots && !(jit->off & OFF_PCACHE) && !jit->flatmem_on && !jit->flat && !jit->tag;
 	/* The translation cache and the per-block groups both keep page checks in locals; one at a time (the cache's locals take the groups' places). */
 	g.hoist = !(jit->off & OFF_HOIST) && !pcache_on;
 	g.hints = !(jit->off & OFF_HINTS);
@@ -5248,6 +5431,89 @@ static uint64_t body_hash(const uint8_t *code, size_t len)
 	return h;
 }
 
+#ifndef __wasm__
+/*
+ * RV_JIT_FLAT_ALL=1 (speed-jit, with RV_JIT_DUMP): every region that is made
+ * is made again in each of RV_JIT_FLAT's shapes and written to DIR/v-NAME, so
+ * that one run of a program gives the same regions, block for block, in every
+ * shape (two runs do not: what the guest's stack holds, its random bytes and
+ * the time all change which blocks have run when a region is made). The
+ * region the process goes on with is the one it would have made anyway.
+ */
+static const struct flat_variant {
+	const char *name;
+	int flat, swap;
+	uint64_t flatmem;
+	uint32_t off;		/* RV_JIT_OFF bits set as well while it is made */
+	int pcache;		/* RV_JIT_PCACHE while it is made */
+} flat_variants[] = {
+	{ "tnh", FLAT_NONE, 0, 0, OFF_HOIST, 0 },	/* today's page table, a block's accesses each checked on their own */
+	{ "pc8", FLAT_NONE, 0, 0, 0, 8 },		/* today's page table behind the translation cache of 8 registers (RV_JIT_PCACHE=8) */
+	{ "pb", FLAT_PB, 0, 0x40000000ULL, OFF_HOIST, 0 }, { "pbh", FLAT_PB, 0, 0x40000000ULL, 0, 0 },
+	{ "c64", FLAT_NONE, 0, 0x40000000ULL, 0, 0 },
+	{ "l64", FLAT_L64, 0, 0, 0, 0 }, { "l64g", FLAT_L64G, 0, 0, 0, 0 },
+	{ "m64", FLAT_M64, 0, 0, 0, 0 }, { "m64x", FLAT_M64, 1, 0, 0, 0 },
+	{ "m32", FLAT_M32, 0, 0, 0, 0 }, { "m32x", FLAT_M32, 1, 0, 0, 0 },
+	{ "m32b", FLAT_M32B, 0, 0, 0, 0 }, { "m32bx", FLAT_M32B, 1, 0, 0, 0 },
+	{ "m32s", FLAT_M32S, 0, 0, 0, 0 }, { "m32sx", FLAT_M32S, 1, 0, 0, 0 },
+};
+#define N_FLAT_VARIANTS	(sizeof(flat_variants) / sizeof(flat_variants[0]))
+static int flat_all;
+
+static void flat_set(struct rv_jit *jit, const struct flat_variant *v)
+{
+	jit->flat = v ? v->flat : FLAT_NONE;
+	jit->flatmem_on = v && v->flatmem && v->flat == FLAT_NONE;
+	jit->flatmem = v ? v->flatmem : 0;
+	jit->flat_gmem = v && FLAT_OWN(v->flat) && !v->swap ? 1 : 0;
+	w_memidx_main = v && FLAT_OWN(v->flat) && v->swap ? 1 : 0;
+	head_flat = jit->flat;
+	head_gmem = jit->flat_gmem;
+}
+
+static void dump_flat_variants(struct rv_cpu *cpu, struct rv_jit *jit, uint64_t entry_pc)
+{
+	char path[600];
+	FILE *out;
+
+	for (size_t k = 0; k < N_FLAT_VARIANTS; k++) {
+		uint32_t off = jit->off;
+		int pcache = jit->pcache_slots;
+
+		flat_set(jit, &flat_variants[k]);
+		jit->off |= flat_variants[k].off;
+		if (flat_variants[k].pcache) {
+			jit->pcache_slots = flat_variants[k].pcache;
+			jit->off &= ~(uint32_t)OFF_PCACHE;
+		}
+		gen_func(cpu, jit);
+		gen_wrap(cpu, jit);
+		jit->off = off;
+		jit->pcache_slots = pcache;
+		if (jit->module.overflow) {
+			fprintf(stderr, "rv: jit: RV_JIT_FLAT_ALL: the buffers are too small for %s of %#llx\n",
+				flat_variants[k].name, (unsigned long long)entry_pc);
+			_exit(2);
+		}
+		snprintf(path, sizeof(path), "%s/v-%s/region-%llx.wasm", jit->dump_dir, flat_variants[k].name, (unsigned long long)entry_pc);
+		if ((out = fopen(path, "wb"))) {
+			fwrite(jit->module.data, 1, jit->module.len, out);
+			fclose(out);
+		}
+		snprintf(path, sizeof(path), "%s/v-%s/region-%llx.blocks", jit->dump_dir, flat_variants[k].name, (unsigned long long)entry_pc);
+		if ((out = fopen(path, "w"))) {
+			for (int b = 0; b < jit->region->nblocks; b++)
+				fprintf(out, "%llx %u\n", (unsigned long long)jit->region->blocks[b].pc, jit->region->blocks[b].count);
+			fclose(out);
+		}
+	}
+	/* And the one the process goes on with, as it was. */
+	flat_set(jit, NULL);
+	gen_func(cpu, jit);
+	gen_wrap(cpu, jit);
+}
+#endif
+
 static long install(struct rv_jit *jit, uint64_t entry_pc, long slot)
 {
 	if (jit->dump_dir) {
@@ -5378,6 +5644,7 @@ static void batch_make(struct rv_cpu *cpu, struct rv_jit *jit, uint64_t bucket)
 	struct wbuf m, fn, xl, sec;
 	uint8_t fn_data[512], xl_data[512];
 	long got;
+	uint64_t t0 = cpu->verbose ? now_ns() : 0;
 
 	for (uint32_t i = 0; i < jit->npending; i++) {
 		const struct jit_made *r = &jit->made[jit->pending[i]];
@@ -5562,6 +5829,8 @@ static void batch_make(struct rv_cpu *cpu, struct rv_jit *jit, uint64_t bucket)
 	free(m.data);
 	jit->stat_batches++;
 	jit->stat_batched += k;
+	if (cpu->verbose)
+		jit->stat_ns_batch += now_ns() - t0;
 out:
 	for (uint32_t j = 0; j < k; j++) {
 		free(jit->made[list[j]].body);	/* (and its hints) */
@@ -5909,7 +6178,7 @@ static void cache_switches(const struct rv_cpu *cpu, const struct rv_jit *jit, u
 	sw[4] = jit->off & (OFF_OUTLINE | OFF_HOIST | OFF_HINTS);
 	sw[5] = jit->hint_sites;	/* RV_JIT_HINT_SITES: which hints are kept with the function */
 	sw[6] = (uint32_t)jit->pcache_slots;	/* RV_JIT_PCACHE: registers with a translation cache */
-	sw[7] = jit->flatmem_on ? (uint32_t)jit->flatmem | 1 : 0;	/* RV_JIT_FLATMEM (a measuring tool: no check at all) */
+	sw[7] = (jit->flatmem_on ? (uint32_t)jit->flatmem | 1 : 0) ^ (uint32_t)jit->flat << 24 ^ jit->flat_gmem << 28;	/* RV_JIT_FLATMEM (a measuring tool: no check at all) */
 }
 struct cache_block {
 	uint64_t pc, next_pc;
@@ -6241,6 +6510,10 @@ static int translate_region(struct rv_cpu *cpu, uint64_t pc)
 	if (n < jit->nslots)
 		slot = jit->slots[n];
 	t1 = timed ? now_ns() : 0;
+#ifndef __wasm__
+	if (flat_all && jit->dump_dir)
+		dump_flat_variants(cpu, jit, pc);
+#endif
 	slot = install(jit, pc, slot);
 	t2 = timed ? now_ns() : 0;
 	jit->stat_ns_translate += t1 - t0;
@@ -6740,7 +7013,7 @@ static void snapshot(struct rv_cpu *cpu, struct rv_jit *jit, const struct jit_en
 }
 
 /* The offsets translated code was made with, for the same tool: once per directory. */
-static void snapshot_layout(const char *dir)
+static void snapshot_layout_as(const char *dir, const char *flat, uint32_t gmem, const char *flatmem)
 {
 	char path[512];
 	FILE *out;
@@ -6762,17 +7035,49 @@ static void snapshot_layout(const char *dir)
 		offsetof(struct rv_jit, stat_misses));
 	fprintf(out, "  \"entry_size\": %zu,\n  \"entry_pc\": %zu,\n  \"entry_slot\": %zu,\n  \"entry_index\": %zu,\n",
 		sizeof(struct jit_entry), offsetof(struct jit_entry, pc), offsetof(struct jit_entry, slot), offsetof(struct jit_entry, index));
+	fprintf(out, "  \"flat\": \"%s\",\n  \"flat_gmem\": %u,\n  \"flatmem\": \"%s\",\n", flat, gmem, flatmem);
 	fprintf(out, "  \"map_probes\": %d,\n  \"hash_multiplier\": \"%llx\",\n  \"used_bits\": %d,\n  \"budget\": %d\n}\n",
 		MAP_PROBES, (unsigned long long)HASH_MULTIPLIER, USED_BITS, JIT_BUDGET);
 	fclose(out);
 }
 
-/* The dispatcher: translated code where there is some, the interpreter elsewhere. */
-void rv_jit_run(struct rv_cpu *cpu)
+static void snapshot_layout(const char *dir)
+{
+	snapshot_layout_as(dir, getenv("RV_JIT_FLAT") ? getenv("RV_JIT_FLAT") : "", head_gmem,
+			   getenv("RV_JIT_FLATMEM") ? getenv("RV_JIT_FLATMEM") : "");
+}
+
+/*
+ * The dispatcher: translated code where there is some, the interpreter elsewhere.
+ *
+ * In two functions, and the reason is the host's engine. V8 runs a function
+ * in its quick compiler's code first and replaces that with optimized code
+ * when the function has run for a while; but a call that is in progress
+ * stays in the code it began in (there is no replacement on the stack for
+ * WebAssembly), and the new code is only what the next call gets. A loop
+ * that goes round for as long as the program runs, as this one did, is one
+ * call: a process that began before the optimized code was there kept the
+ * slow code for its dispatcher until it ended. So the loop's body is a
+ * function that returns after JIT_ROUNDS rounds at most, and rv_jit_run() is
+ * the call of it again and again. (-DRV_JIT_ONE_CALL: the old shape, for
+ * measuring one against the other.)
+ */
+#define JIT_ROUNDS	64
+
+#ifdef RV_JIT_ONE_CALL
+#define JIT_STEP_ROUNDS	(1)	/* (the loop below does not count) */
+#else
+#define JIT_STEP_ROUNDS	(rounds++ < JIT_ROUNDS)
+#endif
+
+/* Up to JIT_ROUNDS rounds of the dispatcher. Returns whether there is more to run. */
+static __attribute__((noinline)) int jit_step(struct rv_cpu *cpu)
 {
 	struct rv_jit *jit = cpu->jit;
+	unsigned rounds = 0;
 
-	while (cpu->trap == RV_TRAP_NONE) {
+	(void)rounds;
+	while (cpu->trap == RV_TRAP_NONE && JIT_STEP_ROUNDS) {
 		struct jit_entry *e;
 
 		/* Signals, and parking when asked to (thread.c): the arena may be elsewhere afterwards. */
@@ -6848,6 +7153,13 @@ void rv_jit_run(struct rv_cpu *cpu)
 			rv_interp_block(cpu);
 		}
 	}
+	return cpu->trap == RV_TRAP_NONE;
+}
+
+void rv_jit_run(struct rv_cpu *cpu)
+{
+	while (jit_step(cpu))
+		;
 }
 
 int rv_jit_init(struct rv_cpu *cpu)
@@ -6890,6 +7202,29 @@ int rv_jit_init(struct rv_cpu *cpu)
 		jit->flatmem = strtoull(getenv("RV_JIT_FLATMEM"), NULL, 0);
 		jit->flatmem_on = 1;
 	}
+	if (getenv("RV_JIT_FLAT") && jit->dump_dir) {
+		static const char *const names[] = { "", "l64", "l64g", "pb", "m64", "m32", "m32b", "m32s" };
+		const char *v = getenv("RV_JIT_FLAT");
+		size_t n = strlen(v);
+		int swap = n && v[n - 1] == 'x';
+
+		for (int k = 1; k < (int)(sizeof(names) / sizeof(names[0])); k++)
+			if (strlen(names[k]) == n - (size_t)swap && !strncmp(v, names[k], n - (size_t)swap))
+				jit->flat = k;
+		if (!jit->flat) {
+			fprintf(stderr, "rv: RV_JIT_FLAT=%s: not a shape\n", v);
+			_exit(2);
+		}
+		/* The guest's memory second, the emulator's first; or with the x, the other way round. */
+		if (FLAT_OWN(jit->flat)) {
+			jit->flat_gmem = swap ? 0 : 1;
+			w_memidx_main = swap ? 1 : 0;
+		}
+		if (jit->flat == FLAT_PB)
+			jit->flatmem = 0x40000000ULL;
+		head_flat = jit->flat;
+		head_gmem = jit->flat_gmem;
+	}
 #endif
 	/*
 	 * The defaults, from the measurements (see the report in the branch's
@@ -6916,6 +7251,20 @@ int rv_jit_init(struct rv_cpu *cpu)
 	jit->snap_every = getenv("RV_JIT_SNAP_EVERY") ? strtoull(getenv("RV_JIT_SNAP_EVERY"), NULL, 0) : 0;
 	if (jit->dump_dir)
 		snapshot_layout(jit->dump_dir);
+#ifndef __wasm__
+	if (jit->dump_dir && getenv("RV_JIT_FLAT_ALL") && atoi(getenv("RV_JIT_FLAT_ALL")) && !jit->flat && !jit->flatmem_on) {
+		flat_all = 1;
+		for (size_t k = 0; k < N_FLAT_VARIANTS; k++) {
+			const struct flat_variant *v = &flat_variants[k];
+			char dir[560], mem[32];
+
+			snprintf(dir, sizeof(dir), "%s/v-%s", jit->dump_dir, v->name);
+			mkdir(dir, 0777);
+			snprintf(mem, sizeof(mem), "0x%llx", (unsigned long long)v->flatmem);
+			snapshot_layout_as(dir, v->flat == FLAT_NONE ? "" : v->name, FLAT_OWN(v->flat) && !v->swap ? 1 : 0, v->flatmem ? mem : "");
+		}
+	}
+#endif
 	jit->names = getenv("RV_JIT_NAMES") && atoi(getenv("RV_JIT_NAMES"));
 	jit->old = getenv("RV_JIT_OLD") ? (uint32_t)atoi(getenv("RV_JIT_OLD")) : 0;
 	jit->batch_min = JIT_BATCH_MIN;
@@ -7031,9 +7380,11 @@ void rv_jit_report(struct rv_cpu *cpu)
 	if (jit->emu)
 		rv_emu_report();
 #endif
-	fprintf(stderr, "rv: jit: of %llu ms since this thread's translator began, %llu ms went into making regions and %llu ms into the host compiling them\n",
+	fprintf(stderr, "rv: jit: of %llu ms since this thread's translator began, %llu ms went into making regions and %llu ms into the host compiling them"
+		" (and %llu.%llu ms into making %llu batches of them)\n",
 		(unsigned long long)((now_ns() - jit->stat_ns_start) / 1000000), (unsigned long long)(jit->stat_ns_translate / 1000000),
-		(unsigned long long)(jit->stat_ns_install / 1000000));
+		(unsigned long long)(jit->stat_ns_install / 1000000), (unsigned long long)(jit->stat_ns_batch / 1000000),
+		(unsigned long long)(jit->stat_ns_batch / 100000 % 10), (unsigned long long)jit->stat_batches);
 	fprintf(stderr, "rv: jit: %llu regions (%llu blocks, %llu instructions, %llu bytes of wasm), "
 		"%llu flushes, %llu failed, %llu times short of memory\n",
 		(unsigned long long)jit->stat_regions, (unsigned long long)jit->stat_blocks,

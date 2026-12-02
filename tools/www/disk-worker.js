@@ -37,8 +37,12 @@
 // slots of shared memory (SLOTS pieces, 24 MiB at the most, whatever is fetched). What is fetched ahead:
 //   - the manifest's `boot` list: the pieces a cold boot to the desktop reads, in the order it reads them
 //     (tools/boot-list.py; r2-publish.py puts it in the manifest, which is not part of the disk's `id`);
-//   - read-ahead on runs of consecutive pieces: 4 ahead at the second piece of a run, then 8, then 16.
-// The order is: pieces a copy is waiting for (the home disk's first start), then read-ahead, then the boot list. A piece
+//   - read-ahead on runs of consecutive pieces: 4 ahead at the second piece of a run, then 8, then 16. A piece of the boot
+//     list that a run reaches moves up the queue; a piece that is not on the list is a guess, and waits behind the whole list
+//     (a cold boot touches 480 MiB before the panel and fetched 1.1 GiB: 270 MiB of it was such guesses, taking the link from
+//     the pieces the boot was waiting for).
+// The order is: pieces a copy is waiting for (the home disk's first start), then read-ahead of listed pieces, then the boot list,
+// then the other read-ahead. A piece
 // the kernel is waiting for never queues: if the fetcher has it in flight this worker waits for that request (a
 // piece is asked for once), if it is still in the queue this worker takes it out and fetches it at once with its
 // own synchronous request, as it always did; and while that request runs the fetcher keeps one fewer request of its
@@ -48,6 +52,16 @@
 // waiting. Both workers share one table of piece states (STATE_*), changed only by compare-and-exchange. Nothing
 // here is needed: if the fetcher cannot be started, or the files are not OPFS ones (memory would grow with every
 // piece fetched ahead), or the manifest has no object storage, everything is fetched on demand as before.
+//
+// The boot set (manifest `panel`, `after`; tests/wasmdyn/bootset.sh makes the lists from recorded visits, tools/r2-publish.py puts them in). A boot
+// fetched everything it might need (1.2 GiB for the 0.4 GiB it reads before the panel, and a link that is the limit carries every byte of it before the
+// panel). With a `panel` list the order is: the panel list, in the order the boot reads it (it is the boot list's place), and read-ahead of a run
+// that reaches pieces of it; nothing else until the page says the panel is up (dev.html posts {type: "panel"} on the channel PHASE_CHANNEL when the
+// window server has drawn the desktop and the panel; HOLD_MAX seconds without it, ?holdmax=N, lets the rest go anyway; ?hold=0 turns the hold off).
+// Then: the `after` list (what the first program of a visit reads: the pieces every one of Dolphin, Konsole and System Settings read first), the
+// old `boot` list, read-ahead beyond the lists, the `warm` list (all of it behind what the machine asks for). On a connection that says it is
+// slow or saves data (navigator.connection) the held lists are not fetched at all. The home disk's copy is not held: it is the person's own disk,
+// whose pieces that are not in the browser are zeros from then on, so it is all brought before the machine starts (and 11 of its pieces are read by the boot).
 //
 // The files are opened in the ordinary way, which locks them: a second tab
 // with the same disk cannot have them, and neither can this worker if OPFS
@@ -98,8 +112,11 @@ let control = null;     // Int32Array: the shared words above
 let base = "";          // where the site keeps the pieces (and the manifest)
 let remote = "";        // where the manifest says the same pieces are, by hash (object storage), or ""
 let hashes = null;      // per piece, its sha256 as the manifest says, "" for none
+let packed = null;      // Uint8Array per piece: 1 if the storage also has it brotli-packed (HASH.br.bin), or null: none are
+let packed_bad = 0;     // packed requests in a row that failed (PACKED_GIVE_UP of them and none are asked for any more)
 let remote_failures = 0;
 let remote_off_until = 0;
+let remote_blackout = 0;       // ms, how long the storage was left alone last time (0 after an answer)
 let size = 0;           // bytes in the disk
 let piece_size = 0;
 let present = null;     // Uint8Array, per piece: 1 if the server has a file for it, 0 if it is all zeros
@@ -149,7 +166,15 @@ const SLOTS = 24;               // pieces of shared memory between the fetcher a
 const FETCHERS_DEFAULT = 6, FETCHERS_MAX = 16;
 const AHEAD_FIRST = 4, AHEAD_MAX = 16;   // read-ahead: pieces asked for at the second piece of a run, and the most
 const WAIT_FLYING = 20000;      // ms a piece the fetcher has in flight is waited for before it is fetched here too (?flying=ms)
+const PACKED_GIVE_UP = 3;       // packed requests that fail in a row (and none worked in between): the rest are fetched whole
 const FETCH_TIMEOUT = 30000;    // ms for one of the fetcher's requests
+const SYNC_TIMEOUT = 60000;     // ms for one of the disk worker's synchronous requests (the storage's and the site's own)
+// A storage that failed three times in a row is left alone for BLACKOUT_FIRST ms, then twice as long each time it
+// fails again straight after, up to BLACKOUT_MAX (a success starts again at the first). A flat five minutes made a
+// blip of a few seconds cost the storage's help for the whole boot.
+const BLACKOUT_FIRST = 20000;
+const BLACKOUT_MAX = 300000;
+const next_blackout = (last) => (last ? Math.min(BLACKOUT_MAX, last * 2) : BLACKOUT_FIRST);
 // A piece's state (the `state` table, one word per piece): who may change it from what is in the comments.
 const ST_IDLE = 0;      // nobody has it, nobody asked for it
 const ST_QUEUED = 1;    // in the fetcher's queue (this worker: IDLE -> QUEUED; the fetcher: QUEUED -> FLYING)
@@ -159,19 +184,38 @@ const ST_HAVE = 5;      // in `data` or in memory here (or all zeros, or never t
 const ST_MINE = 6;      // this worker is fetching it itself (the fetcher leaves it alone; from QUEUED, IDLE, FAILED or FLYING after WAIT_FLYING)
 const ST_FAILED = 7;    // the fetcher could not get it: only this worker's own request is left
 // What a piece is queued for, first first.
-const KIND_COPY = 0, KIND_AHEAD = 1, KIND_BOOT = 2;
+// KIND_BOOT is the manifest's `panel` list (the pieces a boot reads before the panel) or, in a manifest without one, its `boot` list;
+// with a `panel` list the others wait for the panel (see "The boot set" above): KIND_APPS the `after` list (what the first program
+// reads), KIND_REST the old `boot` list, KIND_WARM the `warm` list.
+const KIND_COPY = 0, KIND_AHEAD = 1, KIND_BOOT = 2, KIND_APPS = 3, KIND_REST = 4, KIND_SPECULATIVE = 5, KIND_WARM = 6;
+const KINDS = 7;
 // The shared flags.
 const FL_DEMAND = 0;    // requests of this worker's own that are running (counted against the fetcher's limit)
 const FL_OFF = 1;       // ms since the start before which the object storage is left alone (this worker sets it after a refusal)
 const FL_STOP = 2;      // 1: stop fetching ahead (the quota is out)
+const FL_PANEL = 3;     // 1: the panel is up: what the boot set held back (the app set, the rest, read-ahead beyond the lists) goes now
 
 /// A number in the address of this worker's script (?fetchers=6), or `fallback`.
 const setting = (name, fallback) => {
   const found = new RegExp("[?&]" + name + "=(\\d+)").exec((self.location && self.location.search) || "");
   return found ? Number(found[1]) : fallback;
 };
+/// The name of a piece in the object storage: whole (HASH.bin) or packed (HASH.br.bin: brotli, sent with
+/// "Content-Encoding: br", so the browser unpacks it before this code sees it: the bytes that come are the piece
+/// either way, and the size check is the same).
+const object_url = (root, hash, pack) => root + hash + (pack ? ".br.bin" : ".bin");
+const use_check = setting("check", 1) != 0;   // ?check=0: pieces are not checked against their hashes (to measure what it costs)
+const use_packed = setting("packed", 1) != 0;   // ?packed=0: whole pieces only (to compare, or if a CDN misbehaves)
 const limit = Math.min(FETCHERS_MAX, setting("fetchers", FETCHERS_DEFAULT));
 const wait_flying = setting("flying", WAIT_FLYING);
+const use_hold = setting("hold", 1) != 0;   // ?hold=0: a manifest's `panel` list is fetched with everything else at once, as without one
+const HOLD_MAX = setting("holdmax", 900) * 1000;   // ms after which what was held back goes even if the page never said the panel is up
+// What happens to the app set when the panel list is all fetched and the panel is not up yet (?early=N): 0 (the default) it waits for the panel; 1 it is fetched at
+// full speed at once (the link would otherwise idle while the machine finishes the boot, but the guest's last reads compete with it); 2 it trickles:
+// one request at a time, and none while anything else is in flight or the machine is waiting for a piece of its own. Measured (modest, S6 lists, n=3):
+// 0 panel 85-91 s and the first app's window 28 s after a click at panel+3 s; 1 and 2 panel 96-98 s, window 11-12 s (card S5): the panel is the first impression.
+const EARLY = setting("early", 0);
+const PHASE_CHANNEL = "rvwasm-phase";   // the page says {type: "panel"} here once the desktop is up (dev.html)
 const is_fetcher = self.name == "disk-fetcher";
 
 // Opt-in trace of the disk's demand (`disk-worker.js?...&trace`, or DISK_TRACE set by tools/node-machine.js): one log
@@ -209,13 +253,14 @@ const retry_after = (value) => {
 /// does not depend on it: it can be late, or dead.
 const fetcher_main = () => {
   let up = null;                 // the disk worker's "init": the tables and what is needed to name a piece
-  const queues = [[], [], []];
-  const heads = [0, 0, 0];
+  const queues = Array.from({ length: KINDS }, () => []);
+  const heads = queues.map(() => 0);
   const kinds = new Map();       // piece -> kind, for a piece that is put back
   const tries = new Map();       // piece -> requests that were refused
   let flying = 0;
   let paused_until = 0;          // ms since up.started_at: nothing is started before (a Retry-After, or the storage failing)
   let failures = 0;              // requests in a row that failed
+  let blackout = 0;              // ms, the last pause for the storage not answering (0 after an answer)
   let timer = 0;
   const loading = [];            // per slot: a request is filling it
   const clock = () => Date.now() - up.started_at;
@@ -230,6 +275,9 @@ const fetcher_main = () => {
   };
   const next_piece = () => {
     for (let kind = 0; kind < queues.length; kind++) {
+      if (kind == KIND_APPS && EARLY == 2 && up.held && !released && (flying > 0 || Atomics.load(up.flags, FL_DEMAND) > 0)) {
+        continue;   // (the trickle: the app set only goes while nothing else does)
+      }
       const queue = queues[kind];
       while (heads[kind] < queue.length) {
         const piece = queue[heads[kind]++];
@@ -241,6 +289,49 @@ const fetcher_main = () => {
       heads[kind] = 0;
     }
     return -1;
+  };
+
+  /// The panel is up (or the hold ran out): the lists that were held back are queued, the disk worker's read-ahead is let go
+  /// (FL_PANEL). Not on a connection that says it is slow or saves data: there what the machine asks for is all that is fetched.
+  let hold_timer = 0, released = false, apps_released = false, seen_boot = false;
+  const slow_connection = () => {
+    const c = typeof navigator == "object" ? navigator.connection : null;
+    return !!(c && (c.saveData || /^(slow-2g|2g|3g)$/.test(c.effectiveType || "")));
+  };
+  const queue_held = (only_kind) => {
+    for (const held of up.held) {
+      if (only_kind !== undefined && held.kind != only_kind) {
+        continue;
+      }
+      for (const piece of held.pieces) {
+        if (Atomics.compareExchange(up.state, piece, ST_IDLE, ST_QUEUED) == ST_IDLE) {
+          queues[held.kind].push(piece);
+          kinds.set(piece, held.kind);
+        }
+      }
+    }
+  };
+  /// The panel list is all fetched and the panel is not up yet (the link would sit idle while the machine finishes the boot): the app set
+  /// goes now. The old boot list, the warm list and the read-ahead beyond the lists still wait for the panel itself.
+  const release_apps = () => {
+    apps_released = true;
+    if (!up.held || EARLY == 0 || slow_connection()) {
+      return;
+    }
+    queue_held(KIND_APPS);
+  };
+  const release_held = () => {
+    if (!up || released) {
+      return;
+    }
+    released = true;
+    clearTimeout(hold_timer);
+    if (slow_connection()) {
+      return;
+    }
+    queue_held();
+    Atomics.store(up.flags, FL_PANEL, 1);
+    pump();
   };
 
   /// Start as many requests as the limit, the free slots and the pauses allow.
@@ -264,6 +355,12 @@ const fetcher_main = () => {
       }
       const piece = next_piece();
       if (piece < 0) {
+        if (up.held && seen_boot && !apps_released && !released && flying == 0) {
+          release_apps();
+          if (queues[KIND_APPS].length > heads[KIND_APPS]) {
+            continue;
+          }
+        }
         return;
       }
       if (Atomics.compareExchange(up.state, piece, ST_QUEUED, ST_FLYING) != ST_QUEUED) {
@@ -275,6 +372,34 @@ const fetcher_main = () => {
     }
   };
 
+  let packed_failed = 0;         // packed requests in a row that failed (the disk worker counts its own)
+  /// One request for a piece's object: the bytes if they are the piece (and are copied into the slot), else what went wrong.
+  const request = async (url, expected, slot, signal, hash) => {
+    const response = await fetch(url, { signal: signal });
+    if (response.status == 200) {
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.byteLength == expected) {
+        if (!await hash_ok(bytes, hash)) {
+          return { problem: "sha256" };
+        }
+        const view = new Uint8Array(up.slots, slot * up.piece_size, up.piece_size);
+        view.set(bytes);
+        view.fill(0, bytes.byteLength);
+        return { done: true };
+      }
+      return { problem: bytes.byteLength + " bytes" };
+    }
+    let wait = -1;
+    if (response.status == 429 || response.status == 503) {
+      // (A Retry-After the browser does not let the page read, from another origin, is a pause of five seconds.)
+      wait = retry_after(response.headers.get("Retry-After"));
+      if (wait < 0) {
+        wait = 5000;
+      }
+    }
+    return { problem: "status " + response.status, wait: wait };
+  };
+
   const run = async (piece, slot) => {
     const expected = Math.min(up.piece_size, up.size - piece * up.piece_size);
     let done = false;
@@ -283,27 +408,26 @@ const fetcher_main = () => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
     try {
-      const response = await fetch(up.remote + up.hashes[piece] + ".bin", { signal: controller.signal });
-      if (response.status == 200) {
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        if (bytes.byteLength == expected) {
-          const view = new Uint8Array(up.slots, slot * up.piece_size, up.piece_size);
-          view.set(bytes);
-          view.fill(0, bytes.byteLength);
-          done = true;
-        } else {
-          problem = bytes.byteLength + " bytes";
-        }
-      } else {
-        problem = "status " + response.status;
-        if (response.status == 429 || response.status == 503) {
-          // (A Retry-After the browser does not let the page read, from another origin, is a pause of five seconds.)
-          wait = retry_after(response.headers.get("Retry-After"));
-          if (wait < 0) {
-            wait = 5000;
+      // The packed object first (a third of the bytes); if that is not the piece, or not there, the whole one.
+      // A refusal that says to wait (429, 503) is the storage's answer for both: not tried again at once.
+      let result = { problem: "" };
+      if (up.packed && up.packed[piece] && packed_failed < PACKED_GIVE_UP) {
+        try {
+          result = await request(object_url(up.remote, up.hashes[piece], true), expected, slot, controller.signal, up.hashes[piece]);
+        } catch (error) {
+          result = { problem: error.name || "error" };
+          if (controller.signal.aborted) {
+            throw error;
           }
         }
+        packed_failed = result.done ? 0 : packed_failed + 1;
       }
+      if (!result.done && !(result.wait >= 0)) {
+        result = await request(object_url(up.remote, up.hashes[piece], false), expected, slot, controller.signal, up.hashes[piece]);
+      }
+      done = !!result.done;
+      problem = result.problem || "";
+      wait = result.wait ?? -1;
     } catch (error) {
       problem = error.name || "error";
     }
@@ -312,6 +436,7 @@ const fetcher_main = () => {
     loading[slot] = false;
     if (done) {
       failures = 0;
+      blackout = 0;
       Atomics.store(up.slot_of, piece, slot);
       Atomics.store(up.slot_piece, slot, piece + 1);
       if (Atomics.compareExchange(up.state, piece, ST_FLYING, ST_READY) == ST_FLYING) {
@@ -340,9 +465,10 @@ const fetcher_main = () => {
         Atomics.notify(up.state, piece);
       }
       if (wait < 0 && ++failures >= 3) {
-        // The storage is not answering: not for five minutes (the disk worker's own requests go to the site then, as
-        // they do when they fail three times in a row).
-        paused_until = Math.max(paused_until, now + 300000);
+        // The storage is not answering: not for 20 s, and twice as long each time it fails again straight after, up to
+        // five minutes (the disk worker's own requests go to the site then, as they do when they fail three times in a row).
+        blackout = next_blackout(blackout);
+        paused_until = Math.max(paused_until, now + blackout);
         failures = 0;
       }
     }
@@ -355,9 +481,24 @@ const fetcher_main = () => {
       if (message.op == "init") {
         up = message;
         postMessage({ method: "up" });
+        if (up.held && up.held.length) {
+          // The boot set: what the panel does not need waits here until the page says the panel is up.
+          try {
+            const channel = new BroadcastChannel(up.phase);
+            channel.onmessage = (event) => {
+              if (event.data && event.data.type == "panel") {
+                release_held();
+              }
+            };
+          } catch (error) {
+            // (no channel: the time limit lets it go)
+          }
+          hold_timer = setTimeout(release_held, up.hold_max);
+        }
       } else if (!up) {
         return;
       } else if (message.op == "enqueue") {
+        seen_boot = seen_boot || message.kind == KIND_BOOT;
         for (const piece of message.pieces) {
           queues[message.kind].push(piece);
           kinds.set(piece, message.kind);
@@ -378,23 +519,99 @@ const fetcher_main = () => {
   };
 };
 
+// ---- SHA-256 (FIPS 180-4), synchronous: a piece that comes over the blocking path is checked against the manifest's hash
+// before anything is kept (the kernel waits for it anyway). The fetcher's pieces are checked with the browser's own
+// (crypto.subtle, asynchronous, off this thread) when it has one, and with this when it has not.
+const SHA_K = new Int32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
+const SHA_W = new Int32Array(64);
+const sha256_hex = (bytes) => {
+  const length = bytes.length;
+  const padded = ((length + 9 + 63) >> 6) << 6;
+  const tail = new Uint8Array(padded - (length & ~63));       // (the last block or two: what is left of the data, 0x80, zeros, the length)
+  tail.set(bytes.subarray(length & ~63));
+  tail[length & 63] = 0x80;
+  const view = new DataView(tail.buffer);
+  view.setUint32(tail.length - 8, Math.floor(length / 0x20000000), false);
+  view.setUint32(tail.length - 4, (length << 3) >>> 0, false);
+  const state = new Int32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  const W = SHA_W;
+  const block = (data, at) => {
+    for (let t = 0; t < 16; t++, at += 4) {
+      W[t] = (data[at] << 24) | (data[at + 1] << 16) | (data[at + 2] << 8) | data[at + 3];
+    }
+    for (let t = 16; t < 64; t++) {
+      const x = W[t - 15], y = W[t - 2];
+      W[t] = (((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10)) + W[t - 7]
+           + (((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3)) + W[t - 16] | 0;
+    }
+    let a = state[0], b = state[1], c = state[2], d = state[3], e = state[4], f = state[5], g = state[6], h = state[7];
+    for (let t = 0; t < 64; t++) {
+      const t1 = h + (((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))) + ((e & f) ^ (~e & g)) + SHA_K[t] + W[t] | 0;
+      const t2 = (((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) + ((a & b) ^ (a & c) ^ (b & c)) | 0;
+      h = g; g = f; f = e; e = d + t1 | 0; d = c; c = b; b = a; a = t1 + t2 | 0;
+    }
+    state[0] += a; state[1] += b; state[2] += c; state[3] += d; state[4] += e; state[5] += f; state[6] += g; state[7] += h;
+  };
+  for (let at = 0; at < (length & ~63); at += 64) {
+    block(bytes, at);
+  }
+  for (let at = 0; at < tail.length; at += 64) {
+    block(tail, at);
+  }
+  let hex = "";
+  for (let i = 0; i < 8; i++) {
+    hex += (state[i] >>> 0).toString(16).padStart(8, "0");
+  }
+  return hex;
+};
+/// Is this (the piece's bytes) what the manifest's hash says? Asynchronous (the fetcher).
+const hash_ok = async (bytes, hash) => {
+  if (!hash) {
+    return true;     // (a piece with no hash: nothing to check against)
+  }
+  if (!use_check) {
+    return true;
+  }
+  let hex;
+  if (globalThis.crypto && crypto.subtle) {
+    hex = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+  } else {
+    hex = sha256_hex(bytes);
+  }
+  return hex == hash;
+};
+
 /// One synchronous request for a piece's file. The bytes (whole, or null), what went wrong if they are not, and for
 /// the retry rules `info`: .wait (ms the server asked for, or -1) and .fatal (not worth another try soon).
-const get = (url, exact) => {
+const get = (url, exact, hash) => {
   const info = { wait: -1, fatal: false };
   try {
     // Synchronous: the task that asked is waiting, and so is everything behind it.
     const request = new XMLHttpRequest();
     request.open("GET", url, false);
     request.responseType = "arraybuffer";
-    if (url.startsWith("http") && !url.startsWith(self.location.origin + "/")) {
-      request.timeout = 30000;  // (not the site itself: a synchronous request to another server must not hang for ever)
-    }
+    // (a synchronous request that hangs would hold this worker, and the read behind it, for ever: the storage's own
+    // answer is waited for 30 s, the site's 60)
+    request.timeout = url.startsWith("http") && !url.startsWith(self.location.origin + "/") ? 30000 : SYNC_TIMEOUT;
     request.send();
     // (The site's own file may be shorter than a piece in a disk that was cut some other way: padded below. An object
     // of the storage is named by what is in it, and is exactly the piece.)
     if (request.status == 200 && (exact ? request.response.byteLength == exact : request.response.byteLength <= piece_size)) {
-      return [new Uint8Array(request.response), "", info];
+      const bytes = new Uint8Array(request.response);
+      if (hash && use_check && sha256_hex(bytes) != hash) {
+        // (not the piece the manifest names: the storage, the site or something between them has the wrong bytes; not worth the same again soon)
+        info.fatal = true;
+        return [null, "the bytes are not the piece (sha256)", info];
+      }
+      return [bytes, "", info];
     }
     if (request.status == 429 || request.status == 503) {
       try {
@@ -425,17 +642,32 @@ const fetch_piece = (piece) => {
   let problem = "";
   let info;
   if (remote && hashes[piece] && Date.now() >= remote_off_until) {
-    [bytes, problem, info] = get(remote + hashes[piece] + ".bin", expected);
+    if (packed && packed[piece] && packed_bad < PACKED_GIVE_UP) {
+      [bytes, problem, info] = get(object_url(remote, hashes[piece], true), expected, hashes[piece]);
+      if (bytes) {
+        packed_bad = 0;
+      } else {
+        packed_bad++;
+        if (packed_bad == PACKED_GIVE_UP) {
+          log("packed pieces failed " + PACKED_GIVE_UP + " times in a row (" + problem + "): whole ones from here on");
+        }
+      }
+    }
+    if (!bytes && !(info && info.wait >= 0)) {  // (a "wait" is the storage's answer: asking it again at once would not help)
+      [bytes, problem, info] = get(object_url(remote, hashes[piece], false), expected, hashes[piece]);
+    }
     if (bytes) {
       remote_failures = 0;
+      remote_blackout = 0;
     } else {
       if (info.wait >= 0) {
         remote_off_until = Math.max(remote_off_until, Date.now() + Math.max(info.wait, 1000));  // (the site serves meanwhile)
       }
       if (++remote_failures >= 3) {
-        remote_off_until = Math.max(remote_off_until, Date.now() + 300000);
+        remote_blackout = next_blackout(remote_blackout);
+        remote_off_until = Math.max(remote_off_until, Date.now() + remote_blackout);
         remote_failures = 0;
-        log("the object storage failed three times in a row (" + problem + "): the site itself serves the pieces for five minutes");
+        log("the object storage failed three times in a row (" + problem + "): the site itself serves the pieces for " + Math.round(remote_blackout / 1000) + " s");
       }
       if (pool) {
         Atomics.store(pool.flags, FL_OFF, Math.min(2147483647, remote_off_until - started_at));  // (the fetcher leaves it alone too)
@@ -446,7 +678,7 @@ const fetch_piece = (piece) => {
   let delay = RETRY_FIRST;
   let fatal = 0;
   for (let attempt = 0; !bytes; attempt++) {
-    [bytes, problem, info] = get(url, 0);
+    [bytes, problem, info] = get(url, 0, hashes && hashes[piece]);
     if (bytes) {
       break;
     }
@@ -749,10 +981,16 @@ const enqueue = (list, kind) => {
   return fresh.length;
 };
 
-/// Pieces asked for ahead of a run: the new ones are queued, the ones that wait at the end of the boot list move up.
+/// Before the panel, with a `panel` list: the boot is fetched from the list and from what it asks for, and nothing that is only a guess.
+const holding = () => !!pool.held && !Atomics.load(pool.flags, FL_PANEL);
+
+/// Pieces asked for ahead of a run: the ones that wait in the boot list move up; the new ones (not on the list: guesses) are
+/// queued behind the whole list.
 const ahead_of = (list) => {
   const queued = list.filter((piece) => Atomics.load(pool.state, piece) == ST_QUEUED && !pool.promoted.has(piece));
-  enqueue(list, KIND_AHEAD);
+  if (!holding()) {
+    enqueue(list, KIND_SPECULATIVE);
+  }
   if (queued.length) {
     for (const piece of queued) {
       pool.promoted.add(piece);
@@ -819,15 +1057,15 @@ const make_fetcher = () => {
 
 /// Give the fetcher the tables, once there are files to keep what it fetches in and a place to fetch from. False (and
 /// no fetcher) if it does not come up, or there is nothing for it to do.
-const start_pool = async (boot) => {
+const start_pool = async (boot, held) => {
   try {
-    return await start_pool_now(boot);
+    return await start_pool_now(boot, held);
   } catch (error) {
     pool_broke("starting", error);
     return false;
   }
 };
-const start_pool_now = async (boot) => {
+const start_pool_now = async (boot, held) => {
   const worker = pool_worker;
   if (!worker || !data || !remote) {
     stop_pool();
@@ -838,7 +1076,8 @@ const start_pool_now = async (boot) => {
   const shared = {
     op: "init", control: control, state: table(pieces), slot_of: table(pieces), slot_piece: table(SLOTS), flags: table(4),
     slots: new SharedArrayBuffer(SLOTS * piece_size), limit: limit, piece_size: piece_size, size: size,
-    remote: remote, hashes: hashes, started_at: started_at,
+    remote: remote, hashes: hashes, packed: packed, started_at: started_at,
+    held: held && held.length ? held : null, phase: PHASE_CHANNEL, hold_max: HOLD_MAX,
   };
   for (let piece = 0; piece < pieces; piece++) {
     // (What is here, what is all zeros and what has no object to fetch is not for the fetcher.)
@@ -877,7 +1116,7 @@ const start_pool_now = async (boot) => {
   if (boot) {
     const list = boot.filter((piece) => Number.isInteger(piece) && piece >= 0 && piece < pieces);
     const new_ones = enqueue(list, KIND_BOOT);
-    log("fetching ahead, " + limit + " at a time: " + new_ones + " of the " + list.length + " pieces of a boot are not here yet");
+    log("fetching ahead, " + limit + " at a time: " + new_ones + " of the " + list.length + " pieces of " + (held && held.length ? "the panel list" : "a boot") + " are not here yet");
   }
   return true;
 };
@@ -1087,6 +1326,7 @@ const open_files = async (name, heading, reset) => {
 };
 
 /// Serve requests, for ever.
+let panel_logged = false;
 const serve = () => {
   serving = true;
   let idle_since = Date.now();
@@ -1095,6 +1335,10 @@ const serve = () => {
     // worker saw and served without waiting (tools/patch-runtime.py 14). Serving it again would write the
     // old sectors from a buffer that holds something else now, or read into one.
     if (Atomics.load(control, REQUEST) != 1) {
+      if (pool && pool.held && !panel_logged && Atomics.load(pool.flags, FL_PANEL)) {
+        panel_logged = true;
+        log("the panel is up: fetching the held lists (" + pool.held.map((h) => h.pieces.length).join(" + ") + " pieces) and reading ahead");
+      }
       let drained = false;
       if (pool) {
         try {
@@ -1188,6 +1432,16 @@ const disk_main = async (event) => {
       remote = new URL(manifest.base.endsWith("/") ? manifest.base : manifest.base + "/", self.location.href).href;
       hashes = manifest.hashes;
     }
+    // A manifest that says `enc: "br"` has HASH.br.bin beside HASH.bin for the pieces in `packed` (hex, the way
+    // `present` is written: one bit a piece); the ones that do not shrink are only whole.
+    packed = null;
+    packed_bad = 0;
+    if (remote && use_packed && manifest.enc == "br" && typeof manifest.packed == "string") {
+      packed = new Uint8Array(pieces);
+      for (let piece = 0; piece < pieces; piece++) {
+        packed[piece] = (parseInt(manifest.packed[piece >> 2] || "0", 16) >> (3 - (piece & 3))) & 1;
+      }
+    }
     present = new Uint8Array(pieces);
     for (let piece = 0; piece < pieces; piece++) {
       present[piece] = (parseInt(manifest.present[piece >> 2], 16) >> (3 - (piece & 3))) & 1;
@@ -1204,7 +1458,21 @@ const disk_main = async (event) => {
     if (!message.keep) {
       await open_files(message.name, heading_of(manifest.id), message.reset);
       // The pieces of a cold boot (`boot`, in the order they are read) are fetched ahead, from the object storage.
-      await start_pool(Array.isArray(manifest.boot) ? manifest.boot : null);
+      const listed = (list) => (Array.isArray(list) ? list.filter((piece) => Number.isInteger(piece) && piece >= 0 && piece < pieces) : null);
+      if (use_hold && listed(manifest.panel) && manifest.panel.length) {
+        // The boot set: before the panel the machine gets the pieces its boot reads (`panel`, in the order it reads them) and what it
+        // asks for; the programs' first reads (`after`), the old boot list and the warm list wait for the panel (the page says so on
+        // PHASE_CHANNEL), and so does the read-ahead beyond the lists. tools/r2-publish.py puts the lists in; tests/wasmdyn/bootset.sh makes them.
+        const held = [];
+        for (const [list, kind] of [[manifest.after, KIND_APPS], [manifest.boot, KIND_REST], [manifest.warm, KIND_WARM]]) {
+          if (listed(list) && list.length) {
+            held.push({ pieces: listed(list), kind: kind });
+          }
+        }
+        await start_pool(listed(manifest.panel), held);
+      } else {
+        await start_pool(Array.isArray(manifest.boot) ? manifest.boot : null);
+      }
     } else if (!await open_files(message.name, heading_of("kept"), message.reset)) {
       // New here (or not kept at all, in memory): everything the image has, now. Until that is done the
       // files say so, and a page that finds them like that starts over.

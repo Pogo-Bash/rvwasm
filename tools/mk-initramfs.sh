@@ -25,4 +25,5 @@ gzip -dc "$base" > "$tmp/initramfs.cpio"
 )
 gzip -c "$tmp/initramfs.cpio" > "$output.tmp"
 mv "$output.tmp" "$output"
+python3 "$(dirname "$0")/cpio-devnodes.py" "$output"
 ls -la "$output"

@@ -19,7 +19,9 @@ mount -t sysfs none /sys
 for n in 0 1 2 3 4 5 6 7 8; do
 	[ -e /dev/tty$n ] || mknod -m 620 /dev/tty$n c 4 $n
 done
-mkdir -p /dev/input /dev/pts
+# (The nodes, directories and links of /dev come with the boot image since tools/cpio-devnodes.py: each line here
+# skips then. Made at boot they cost a process each, 40-50 ms of Worker birth apiece, 0.6 s in all.)
+[ -d /dev/input ] && [ -d /dev/pts ] || mkdir -p /dev/input /dev/pts
 [ -e /dev/input/event0 ] || mknod -m 660 /dev/input/event0 c 13 64
 [ -e /dev/input/event1 ] || mknod -m 660 /dev/input/event1 c 13 65
 [ -e /dev/input/event2 ] || mknod -m 660 /dev/input/event2 c 13 66

@@ -1,0 +1,343 @@
+T lua-run1 920
+rv: 536596 instructions
+rv: memory: 2384 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 17 ms since this thread's translator began, 1 ms went into making regions and 4 ms into the host compiling them
+rv: jit: 17 regions (350 blocks, 1607 instructions, 102941 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 528 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 8 batches made of 8 regions, 0 failed
+rv: jit: store of translations: 0 regions found there, 17 not (17 kept), 0 not of a file; hints: 1242 looked for, 8 found, 8 regions made from them
+rv: jit: translated code ran 369396 instructions (68%) in 995 calls, with 7593 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 992, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 992
+rv: jit: fused multiply-add by the host's instruction
+rv: 288932 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 6 ms since this thread's translator began, 1 ms went into making regions and 2 ms into the host compiling them
+rv: jit: 13 regions (343 blocks, 1638 instructions, 93023 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 432 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 3 batches made of 3 regions, 0 failed
+rv: jit: store of translations: 11 regions found there, 2 not (2 kept), 0 not of a file; hints: 484 looked for, 11 found, 11 regions made from them
+rv: jit: translated code ran 270188 instructions (93%) in 65 calls, with 7560 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 62, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 62
+rv: jit: fused multiply-add by the host's instruction
+V lua-run1 rv: jit: of 880 ms since this thread's translator began, 25 ms went into making regions and 55 ms into the host compiling them
+V lua-run1 rv: jit: 173 regions (5583 blocks, 30420 instructions, 1783667 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+V lua-run1 rv: jit: store of translations: 0 regions found there, 173 not (173 kept), 0 not of a file; hints: 4944 looked for, 0 found, 0 regions made from them
+V lua-run1 rv: thread 113 (lua): 360199715 instructions, 99% of them translated; 173 regions, 25 ms making them, 55 ms compiling; left for the interpreter 123781 times; 0 regions let go of for room, 0 put off; 0 regions made before in the process
+rv: 362662 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 14 ms since this thread's translator began, 1 ms went into making regions and 4 ms into the host compiling them
+rv: jit: 15 regions (470 blocks, 2672 instructions, 140310 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 624 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 5 batches made of 5 regions, 0 failed
+rv: jit: store of translations: 12 regions found there, 3 not (3 kept), 0 not of a file; hints: 891 looked for, 12 found, 12 regions made from them
+rv: jit: translated code ran 310309 instructions (85%) in 258 calls, with 7589 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 255, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 255
+rv: jit: fused multiply-add by the host's instruction
+T lua-run2 900
+rv: 536519 instructions
+rv: memory: 2384 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 14 ms since this thread's translator began, 1 ms went into making regions and 4 ms into the host compiling them
+rv: jit: 16 regions (375 blocks, 1772 instructions, 108219 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 528 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 6 batches made of 6 regions, 0 failed
+rv: jit: store of translations: 15 regions found there, 1 not (1 kept), 0 not of a file; hints: 964 looked for, 15 found, 15 regions made from them
+rv: jit: translated code ran 429588 instructions (80%) in 1227 calls, with 7825 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 1224, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 1224
+rv: jit: fused multiply-add by the host's instruction
+rv: 288973 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 6 ms since this thread's translator began, 1 ms went into making regions and 2 ms into the host compiling them
+rv: jit: 12 regions (375 blocks, 1824 instructions, 98327 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 448 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 3 batches made of 3 regions, 0 failed
+rv: jit: store of translations: 12 regions found there, 0 not (0 kept), 0 not of a file; hints: 442 looked for, 12 found, 12 regions made from them
+rv: jit: translated code ran 276783 instructions (95%) in 54 calls, with 7552 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 51, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 51
+rv: jit: fused multiply-add by the host's instruction
+V lua-run2 rv: jit: of 848 ms since this thread's translator began, 12 ms went into making regions and 47 ms into the host compiling them
+V lua-run2 rv: jit: 150 regions (5355 blocks, 29238 instructions, 1687933 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+V lua-run2 rv: jit: store of translations: 146 regions found there, 4 not (4 kept), 0 not of a file; hints: 2741 looked for, 146 found, 146 regions made from them
+V lua-run2 rv: thread 122 (lua): 359469748 instructions, 99% of them translated; 150 regions, 12 ms making them, 47 ms compiling; left for the interpreter 97859 times; 0 regions let go of for room, 0 put off; 0 regions made before in the process
+rv: 362782 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 13 ms since this thread's translator began, 1 ms went into making regions and 3 ms into the host compiling them
+rv: jit: 15 regions (508 blocks, 2902 instructions, 149449 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 656 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 5 batches made of 5 regions, 0 failed
+rv: jit: store of translations: 15 regions found there, 0 not (0 kept), 0 not of a file; hints: 881 looked for, 15 found, 15 regions made from them
+rv: jit: translated code ran 328150 instructions (90%) in 255 calls, with 7548 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 252, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 252
+rv: jit: fused multiply-add by the host's instruction
+T lua-run3 890
+rv: 536519 instructions
+rv: memory: 2384 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 13 ms since this thread's translator began, 1 ms went into making regions and 3 ms into the host compiling them
+rv: jit: 15 regions (371 blocks, 1757 instructions, 106076 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 512 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 6 batches made of 6 regions, 0 failed
+rv: jit: store of translations: 15 regions found there, 0 not (0 kept), 0 not of a file; hints: 962 looked for, 15 found, 15 regions made from them
+rv: jit: translated code ran 430424 instructions (80%) in 1026 calls, with 7817 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 1023, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 1023
+rv: jit: fused multiply-add by the host's instruction
+rv: 288973 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 6 ms since this thread's translator began, 0 ms went into making regions and 2 ms into the host compiling them
+rv: jit: 12 regions (375 blocks, 1824 instructions, 98327 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 448 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 3 batches made of 3 regions, 0 failed
+rv: jit: store of translations: 12 regions found there, 0 not (0 kept), 0 not of a file; hints: 442 looked for, 12 found, 12 regions made from them
+rv: jit: translated code ran 276783 instructions (95%) in 54 calls, with 7552 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 51, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 51
+rv: jit: fused multiply-add by the host's instruction
+V lua-run3 rv: jit: of 847 ms since this thread's translator began, 13 ms went into making regions and 46 ms into the host compiling them
+V lua-run3 rv: jit: 149 regions (5227 blocks, 28503 instructions, 1653109 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+V lua-run3 rv: jit: store of translations: 149 regions found there, 0 not (0 kept), 0 not of a file; hints: 2725 looked for, 149 found, 149 regions made from them
+V lua-run3 rv: thread 128 (lua): 359399890 instructions, 99% of them translated; 149 regions, 13 ms making them, 46 ms compiling; left for the interpreter 97840 times; 0 regions let go of for room, 0 put off; 0 regions made before in the process
+rv: 362782 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 13 ms since this thread's translator began, 1 ms went into making regions and 4 ms into the host compiling them
+rv: jit: 15 regions (508 blocks, 2902 instructions, 149449 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 656 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 5 batches made of 5 regions, 0 failed
+rv: jit: store of translations: 15 regions found there, 0 not (0 kept), 0 not of a file; hints: 881 looked for, 15 found, 15 regions made from them
+rv: jit: translated code ran 328150 instructions (90%) in 255 calls, with 7548 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 252, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 252
+rv: jit: fused multiply-add by the host's instruction
+T sort-run1 300
+rv: 536373 instructions
+rv: memory: 2384 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 15 ms since this thread's translator began, 1 ms went into making regions and 4 ms into the host compiling them
+rv: jit: 18 regions (511 blocks, 2580 instructions, 146304 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 672 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 6 batches made of 6 regions, 0 failed
+rv: jit: store of translations: 18 regions found there, 0 not (0 kept), 0 not of a file; hints: 879 looked for, 18 found, 18 regions made from them
+rv: jit: translated code ran 441714 instructions (82%) in 1149 calls, with 7843 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 1146, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 1146
+rv: jit: fused multiply-add by the host's instruction
+rv: 289023 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 11 ms since this thread's translator began, 1 ms went into making regions and 3 ms into the host compiling them
+rv: jit: 15 regions (524 blocks, 2725 instructions, 143482 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 640 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 3 batches made of 3 regions, 0 failed
+rv: jit: store of translations: 14 regions found there, 1 not (1 kept), 0 not of a file; hints: 415 looked for, 15 found, 15 regions made from them
+rv: jit: translated code ran 277243 instructions (95%) in 58 calls, with 7561 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 55, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 55
+rv: jit: fused multiply-add by the host's instruction
+V sort-run1 rv: jit: of 253 ms since this thread's translator began, 6 ms went into making regions and 14 ms into the host compiling them
+V sort-run1 rv: jit: 45 regions (1499 blocks, 8579 instructions, 452174 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+V sort-run1 rv: jit: store of translations: 12 regions found there, 33 not (33 kept), 0 not of a file; hints: 1154 looked for, 12 found, 12 regions made from them
+V sort-run1 rv: thread 134 (busybox-rv64): 231483535 instructions, 99% of them translated; 45 regions, 6 ms making them, 14 ms compiling; left for the interpreter 6509 times; 0 regions let go of for room, 0 put off; 0 regions made before in the process
+rv: 363300 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 12 ms since this thread's translator began, 1 ms went into making regions and 3 ms into the host compiling them
+rv: jit: 18 regions (648 blocks, 3733 instructions, 190292 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 832 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 5 batches made of 5 regions, 0 failed
+rv: jit: store of translations: 18 regions found there, 0 not (0 kept), 0 not of a file; hints: 839 looked for, 18 found, 18 regions made from them
+rv: jit: translated code ran 330788 instructions (91%) in 265 calls, with 7573 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 262, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 262
+rv: jit: fused multiply-add by the host's instruction
+T sort-run2 280
+rv: 536264 instructions
+rv: memory: 2384 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 15 ms since this thread's translator began, 1 ms went into making regions and 4 ms into the host compiling them
+rv: jit: 18 regions (511 blocks, 2580 instructions, 146304 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 672 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 6 batches made of 6 regions, 0 failed
+rv: jit: store of translations: 18 regions found there, 0 not (0 kept), 0 not of a file; hints: 879 looked for, 18 found, 18 regions made from them
+rv: jit: translated code ran 441586 instructions (82%) in 1151 calls, with 7843 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 1148, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 1148
+rv: jit: fused multiply-add by the host's instruction
+rv: 288835 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 8 ms since this thread's translator began, 1 ms went into making regions and 2 ms into the host compiling them
+rv: jit: 15 regions (524 blocks, 2725 instructions, 143482 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 640 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 3 batches made of 3 regions, 0 failed
+rv: jit: store of translations: 15 regions found there, 0 not (0 kept), 0 not of a file; hints: 415 looked for, 15 found, 15 regions made from them
+rv: jit: translated code ran 277055 instructions (95%) in 58 calls, with 7561 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 55, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 55
+rv: jit: fused multiply-add by the host's instruction
+V sort-run2 rv: jit: of 238 ms since this thread's translator began, 4 ms went into making regions and 13 ms into the host compiling them
+V sort-run2 rv: jit: 43 regions (1423 blocks, 8164 instructions, 432537 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+V sort-run2 rv: jit: store of translations: 42 regions found there, 1 not (1 kept), 0 not of a file; hints: 655 looked for, 42 found, 42 regions made from them
+V sort-run2 rv: thread 140 (busybox-rv64): 231483535 instructions, 99% of them translated; 43 regions, 4 ms making them, 13 ms compiling; left for the interpreter 1105 times; 0 regions let go of for room, 0 put off; 0 regions made before in the process
+rv: 362982 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 16 ms since this thread's translator began, 1 ms went into making regions and 4 ms into the host compiling them
+rv: jit: 19 regions (653 blocks, 3781 instructions, 194481 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 832 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 6 batches made of 7 regions, 0 failed
+rv: jit: store of translations: 19 regions found there, 0 not (0 kept), 0 not of a file; hints: 841 looked for, 19 found, 19 regions made from them
+rv: jit: translated code ran 330487 instructions (91%) in 266 calls, with 7573 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 263, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 263
+rv: jit: fused multiply-add by the host's instruction
+T sort-run3 290
+rv: 536264 instructions
+rv: memory: 2384 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 15 ms since this thread's translator began, 1 ms went into making regions and 4 ms into the host compiling them
+rv: jit: 18 regions (511 blocks, 2580 instructions, 146304 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 672 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 6 batches made of 6 regions, 0 failed
+rv: jit: store of translations: 18 regions found there, 0 not (0 kept), 0 not of a file; hints: 879 looked for, 18 found, 18 regions made from them
+rv: jit: translated code ran 441586 instructions (82%) in 1151 calls, with 7843 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 1148, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 1148
+rv: jit: fused multiply-add by the host's instruction
+rv: 288835 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 7 ms since this thread's translator began, 1 ms went into making regions and 2 ms into the host compiling them
+rv: jit: 15 regions (524 blocks, 2725 instructions, 143482 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 640 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 3 batches made of 3 regions, 0 failed
+rv: jit: store of translations: 15 regions found there, 0 not (0 kept), 0 not of a file; hints: 415 looked for, 15 found, 15 regions made from them
+rv: jit: translated code ran 277055 instructions (95%) in 58 calls, with 7561 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 55, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 55
+rv: jit: fused multiply-add by the host's instruction
+V sort-run3 rv: jit: of 243 ms since this thread's translator began, 3 ms went into making regions and 12 ms into the host compiling them
+V sort-run3 rv: jit: 46 regions (1533 blocks, 8753 instructions, 462513 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+V sort-run3 rv: jit: store of translations: 39 regions found there, 7 not (7 kept), 0 not of a file; hints: 625 looked for, 39 found, 39 regions made from them
+V sort-run3 rv: thread 146 (busybox-rv64): 231483535 instructions, 99% of them translated; 46 regions, 3 ms making them, 12 ms compiling; left for the interpreter 2082 times; 0 regions let go of for room, 0 put off; 0 regions made before in the process
+rv: 362982 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 16 ms since this thread's translator began, 2 ms went into making regions and 4 ms into the host compiling them
+rv: jit: 19 regions (653 blocks, 3781 instructions, 194481 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 832 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 6 batches made of 7 regions, 0 failed
+rv: jit: store of translations: 19 regions found there, 0 not (0 kept), 0 not of a file; hints: 841 looked for, 19 found, 19 regions made from them
+rv: jit: translated code ran 330487 instructions (91%) in 266 calls, with 7573 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 263, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 263
+rv: jit: fused multiply-add by the host's instruction
+T coremark-run1 470
+rv: 536069 instructions
+rv: memory: 2384 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 16 ms since this thread's translator began, 1 ms went into making regions and 4 ms into the host compiling them
+rv: jit: 20 regions (539 blocks, 2776 instructions, 155179 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 720 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 6 batches made of 7 regions, 0 failed
+rv: jit: store of translations: 19 regions found there, 1 not (1 kept), 0 not of a file; hints: 877 looked for, 20 found, 20 regions made from them
+rv: jit: translated code ran 441746 instructions (82%) in 1166 calls, with 7844 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 1163, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 1163
+rv: jit: fused multiply-add by the host's instruction
+rv: 288568 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 7 ms since this thread's translator began, 1 ms went into making regions and 2 ms into the host compiling them
+rv: jit: 16 regions (547 blocks, 2867 instructions, 147760 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 672 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 3 batches made of 3 regions, 0 failed
+rv: jit: store of translations: 16 regions found there, 0 not (0 kept), 0 not of a file; hints: 414 looked for, 16 found, 16 regions made from them
+rv: jit: translated code ran 276922 instructions (95%) in 77 calls, with 7561 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 74, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 74
+rv: jit: fused multiply-add by the host's instruction
+V coremark-run1 rv: jit: of 428 ms since this thread's translator began, 3 ms went into making regions and 5 ms into the host compiling them
+V coremark-run1 rv: jit: 21 regions (911 blocks, 4915 instructions, 213960 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+V coremark-run1 rv: jit: store of translations: 0 regions found there, 21 not (21 kept), 0 not of a file; hints: 737 looked for, 0 found, 0 regions made from them
+V coremark-run1 rv: thread 152 (coremark-rv): 717772107 instructions, 99% of them translated; 21 regions, 3 ms making them, 5 ms compiling; left for the interpreter 1847 times; 0 regions let go of for room, 0 put off; 0 regions made before in the process
+rv: 364346 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 15 ms since this thread's translator began, 1 ms went into making regions and 4 ms into the host compiling them
+rv: jit: 19 regions (671 blocks, 3875 instructions, 194570 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 864 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 5 batches made of 5 regions, 0 failed
+rv: jit: store of translations: 19 regions found there, 0 not (0 kept), 0 not of a file; hints: 837 looked for, 19 found, 19 regions made from them
+rv: jit: translated code ran 331331 instructions (90%) in 294 calls, with 7573 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 291, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 291
+rv: jit: fused multiply-add by the host's instruction
+T coremark-run2 460
+rv: 536074 instructions
+rv: memory: 2384 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 15 ms since this thread's translator began, 1 ms went into making regions and 4 ms into the host compiling them
+rv: jit: 19 regions (534 blocks, 2722 instructions, 150582 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 688 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 6 batches made of 7 regions, 0 failed
+rv: jit: store of translations: 19 regions found there, 0 not (0 kept), 0 not of a file; hints: 882 looked for, 19 found, 19 regions made from them
+rv: jit: translated code ran 441464 instructions (82%) in 1170 calls, with 7843 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 1167, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 1167
+rv: jit: fused multiply-add by the host's instruction
+rv: 288566 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 21 ms since this thread's translator began, 1 ms went into making regions and 16 ms into the host compiling them
+rv: jit: 16 regions (547 blocks, 2867 instructions, 147760 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 672 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 3 batches made of 3 regions, 0 failed
+rv: jit: store of translations: 16 regions found there, 0 not (0 kept), 0 not of a file; hints: 414 looked for, 16 found, 16 regions made from them
+rv: jit: translated code ran 276918 instructions (95%) in 78 calls, with 7561 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 75, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 75
+rv: jit: fused multiply-add by the host's instruction
+V coremark-run2 rv: jit: of 417 ms since this thread's translator began, 1 ms went into making regions and 4 ms into the host compiling them
+V coremark-run2 rv: jit: 18 regions (655 blocks, 3786 instructions, 157589 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+V coremark-run2 rv: jit: store of translations: 14 regions found there, 4 not (4 kept), 0 not of a file; hints: 510 looked for, 14 found, 14 regions made from them
+V coremark-run2 rv: thread 158 (coremark-rv): 717772107 instructions, 99% of them translated; 18 regions, 1 ms making them, 4 ms compiling; left for the interpreter 749 times; 0 regions let go of for room, 0 put off; 0 regions made before in the process
+rv: 364342 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 16 ms since this thread's translator began, 2 ms went into making regions and 4 ms into the host compiling them
+rv: jit: 19 regions (671 blocks, 3875 instructions, 194570 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 864 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 5 batches made of 5 regions, 0 failed
+rv: jit: store of translations: 19 regions found there, 0 not (0 kept), 0 not of a file; hints: 839 looked for, 19 found, 19 regions made from them
+rv: jit: translated code ran 331319 instructions (90%) in 298 calls, with 7573 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 295, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 295
+rv: jit: fused multiply-add by the host's instruction
+T coremark-run3 460
+rv: 531485 instructions
+rv: memory: 2384 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 18 ms since this thread's translator began, 1 ms went into making regions and 7 ms into the host compiling them
+rv: jit: 19 regions (534 blocks, 2722 instructions, 150582 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 688 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 6 batches made of 7 regions, 0 failed
+rv: jit: store of translations: 19 regions found there, 0 not (0 kept), 0 not of a file; hints: 882 looked for, 19 found, 19 regions made from them
+rv: jit: translated code ran 437376 instructions (82%) in 1160 calls, with 7839 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 1157, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 1157
+rv: jit: fused multiply-add by the host's instruction
+rv: 288566 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 7 ms since this thread's translator began, 1 ms went into making regions and 2 ms into the host compiling them
+rv: jit: 16 regions (547 blocks, 2867 instructions, 147760 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 672 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 3 batches made of 3 regions, 0 failed
+rv: jit: store of translations: 16 regions found there, 0 not (0 kept), 0 not of a file; hints: 414 looked for, 16 found, 16 regions made from them
+rv: jit: translated code ran 276918 instructions (95%) in 78 calls, with 7561 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 75, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 75
+rv: jit: fused multiply-add by the host's instruction
+V coremark-run3 rv: jit: of 416 ms since this thread's translator began, 1 ms went into making regions and 3 ms into the host compiling them
+V coremark-run3 rv: jit: 15 regions (606 blocks, 3368 instructions, 144009 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+V coremark-run3 rv: jit: store of translations: 15 regions found there, 0 not (0 kept), 0 not of a file; hints: 476 looked for, 15 found, 15 regions made from them
+V coremark-run3 rv: thread 164 (coremark-rv): 717772107 instructions, 99% of them translated; 15 regions, 1 ms making them, 3 ms compiling; left for the interpreter 105 times; 0 regions let go of for room, 0 put off; 0 regions made before in the process
+rv: 364342 instructions
+rv: memory: 2128 KiB of its own, 0 KiB of files' that other processes can have too
+rv: jit: of 15 ms since this thread's translator began, 1 ms went into making regions and 4 ms into the host compiling them
+rv: jit: 19 regions (671 blocks, 3875 instructions, 194570 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: room: this thread's modules take about 864 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+rv: jit: 5 batches made of 5 regions, 0 failed
+rv: jit: store of translations: 19 regions found there, 0 not (0 kept), 0 not of a file; hints: 839 looked for, 19 found, 19 regions made from them
+rv: jit: translated code ran 331319 instructions (90%) in 298 calls, with 7573 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 295, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: jit:   interpreter needed at translatable code, opcode 0x00: 295
+rv: jit: fused multiply-add by the host's instruction
+== store done

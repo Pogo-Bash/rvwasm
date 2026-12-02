@@ -1,0 +1,44 @@
+T ls-stock 1760
+T find-30 910
+T sort-20 190
+T lua-1 610
+T coremark-1 310
+T dd4k-1 320
+S getppid-1 598.1
+T ls-nojit-1 1210
+T find-nojit-30 1090
+T ls-a 1730
+T find-30 910
+T sort-20 190
+T lua-1 600
+T coremark-1 310
+T dd4k-1 220
+S getppid-1 384.8
+T ls-nojit-1 1240
+T find-nojit-30 1130
+T ls-b 1710
+T find-30 930
+T sort-20 200
+T lua-1 590
+T coremark-1 320
+T dd4k-1 230
+S getppid-1 373.2
+T ls-nojit-1 1270
+T find-nojit-30 1090
+T ls-native 570
+T find-native 430
+T dd4k-native 150
+S getppid-native 243.5
+V ls-stock rv: jit: of 50 ms since this thread's translator began, 3 ms went into making regions and 14 ms into the host compiling them
+V ls-stock rv: jit: 57 regions (1150 blocks, 6212 instructions, 349346 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+V ls-stock rv: jit: room: this thread's modules take about 1667 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+V ls-stock rv: jit: translated code ran 2016232 instructions (74%) in 13740 calls, with 16470 jumps from region to region
+V ls-a rv: jit: of 49 ms since this thread's translator began, 3 ms went into making regions and 15 ms into the host compiling them (and 6.1 ms into making 28 batches of them)
+V ls-a rv: jit: 57 regions (1150 blocks, 6212 instructions, 349346 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+V ls-a rv: jit: room: this thread's modules take about 1680 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+V ls-a rv: jit: translated code ran 2016232 instructions (74%) in 13740 calls, with 16470 jumps from region to region
+V ls-b rv: jit: of 44 ms since this thread's translator began, 3 ms went into making regions and 13 ms into the host compiling them (and 3.6 ms into making 28 batches of them)
+V ls-b rv: jit: 57 regions (1150 blocks, 6212 instructions, 349346 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+V ls-b rv: jit: room: this thread's modules take about 1680 KiB (at most 524288); 0 regions (0 KiB) let go of in 0 rounds, 0 translations put off for want of room
+V ls-b rv: jit: translated code ran 2016232 instructions (74%) in 13740 calls, with 16470 jumps from region to region
+== short done

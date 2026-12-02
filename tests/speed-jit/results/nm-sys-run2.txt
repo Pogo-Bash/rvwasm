@@ -1,0 +1,72 @@
+T native-find 50
+T rv-find 80
+T native-lslR 50
+T rv-lslR 210
+T native-dd 90
+T rv-dd 160
+T native-sort 130
+T rv-sort 290
+T rv-coremark 840
+T rv-lua 890
+T native-find 50
+T rv-find 80
+T native-lslR 50
+T rv-lslR 200
+T native-dd 90
+T rv-dd 160
+T native-sort 130
+T rv-sort 280
+T rv-coremark 870
+T rv-lua 880
+T native-find 40
+T rv-find 90
+T native-lslR 50
+T rv-lslR 200
+T native-dd 90
+T rv-dd 150
+T native-sort 130
+T rv-sort 280
+T rv-coremark 850
+T rv-lua 880
+N find 2277
+N lslR 2422
+N dd 100027
+N sort 110
+N coremark 16
+FILES 1541
+V find / -xdev -name *.so*
+rv: 3983554 instructions
+rv: jit: of 75 ms since this thread's translator began, 2 ms went into making regions and 8 ms into the host compiling them
+rv: jit: 29 regions (855 blocks, 4598 instructions, 224869 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: translated code ran 3646580 instructions (91%) in 6313 calls, with 29067 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 6310, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: thread 223 (busybox-rv64): 3983554 instructions, 91% of them translated; 29 regions, 2 ms making them, 8 ms compiling; left for the interpreter 6310 times; 0 regions let go of for room, 0 put off; 0 regions made before in the 
+V ls -lR /usr /lib /etc
+rv: 11667860 instructions
+rv: jit: of 180 ms since this thread's translator began, 11 ms went into making regions and 37 ms into the host compiling them
+rv: jit: 118 regions (3506 blocks, 19346 instructions, 1058318 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: translated code ran 10771700 instructions (92%) in 27521 calls, with 103142 jumps from region to region
+rv: jit: regions were left for: another region 1, the interpreter 27517, a block of the same region 0 (+0 not in its first map slot), the budget 3
+rv: thread 226 (busybox-rv64): 11667860 instructions, 92% of them translated; 118 regions, 11 ms making them, 37 ms compiling; left for the interpreter 27517 times; 0 regions let go of for room, 0 put off; 0 regions made before in
+V sort -rn /rvbench/seq20000.txt
+rv: 231483535 instructions
+rv: jit: of 254 ms since this thread's translator began, 5 ms went into making regions and 16 ms into the host compiling them
+rv: jit: 43 regions (1462 blocks, 8354 instructions, 445372 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: translated code ran 231113711 instructions (99%) in 9805 calls, with 1289257 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 6811, a block of the same region 0 (+0 not in its first map slot), the budget 2994
+rv: thread 229 (busybox-rv64): 231483535 instructions, 99% of them translated; 43 regions, 5 ms making them, 16 ms compiling; left for the interpreter 6811 times; 0 regions let go of for room, 0 put off; 0 regions made before in t
+V coremark
+rv: 1435393868 instructions
+rv: jit: of 829 ms since this thread's translator began, 2 ms went into making regions and 6 ms into the host compiling them
+rv: jit: 21 regions (911 blocks, 4915 instructions, 213960 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: translated code ran 1435264379 instructions (99%) in 23441 calls, with 2659707 jumps from region to region
+rv: jit: regions were left for: another region 0, the interpreter 1847, a block of the same region 0 (+0 not in its first map slot), the budget 21594
+rv: thread 232 (coremark-rv): 1435393868 instructions, 99% of them translated; 21 regions, 2 ms making them, 6 ms compiling; left for the interpreter 1847 times; 0 regions let go of for room, 0 put off; 0 regions made before in th
+V lua
+rv: 359819811 instructions
+rv: jit: of 891 ms since this thread's translator began, 18 ms went into making regions and 58 ms into the host compiling them
+rv: jit: 173 regions (5583 blocks, 30440 instructions, 1784798 bytes of wasm), 0 flushes, 0 failed, 0 times short of memory
+rv: jit: translated code ran 358464279 instructions (99%) in 158166 calls, with 3387255 jumps from region to region
+rv: jit: regions were left for: another region 19961, the interpreter 123776, a block of the same region 20 (+10907 not in its first map slot), the budget 3481
+rv: thread 235 (lua): 359819811 instructions, 99% of them translated; 173 regions, 18 ms making them, 58 ms compiling; left for the interpreter 123776 times; 0 regions let go of for room, 0 put off; 0 regions made before in the pr
+== sys done

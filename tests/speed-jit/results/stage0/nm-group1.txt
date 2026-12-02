@@ -1,0 +1,57 @@
+T ls-today 1770
+T find-today 930
+T sort-today 190
+T lua-today 610
+T coremark-today 310
+T ls-min2 1640
+T find-min2 880
+T sort-min2 190
+T lua-min2 590
+T coremark-min2 310
+T ls-nobatch 1630
+T find-nobatch 880
+T sort-nobatch 190
+T lua-nobatch 580
+T coremark-nobatch 310
+T ls-nojit 1250
+T find-nojit 1080
+T ls-today 1680
+T find-today 920
+T sort-today 200
+T lua-today 630
+T coremark-today 310
+T ls-min2 1600
+T find-min2 870
+T sort-min2 190
+T lua-min2 590
+T coremark-min2 310
+T ls-nobatch 1600
+T find-nobatch 860
+T sort-nobatch 190
+T lua-nobatch 570
+T coremark-nobatch 310
+T ls-nojit 1210
+T find-nojit 1070
+T ls-today 1680
+T find-today 910
+T sort-today 180
+T lua-today 590
+T coremark-today 300
+T ls-min2 1590
+T find-min2 860
+T sort-min2 190
+T lua-min2 590
+T coremark-min2 300
+T ls-nobatch 1550
+T find-nobatch 860
+T sort-nobatch 190
+T lua-nobatch 580
+T coremark-nobatch 310
+T ls-nojit 1190
+T find-nojit 1060
+V ls  rv: jit: of 52 ms since this thread's translator began, 3 ms went into making regions and 13 ms into the host compiling them (and 5.8 ms into making 28 batches of them)
+V ls  rv: jit: 28 batches made of 33 regions, 0 failed
+V ls RV_JIT_GROUP=2:1:9 rv: jit: of 46 ms since this thread's translator began, 3 ms went into making regions and 12 ms into the host compiling them (and 1.0 ms into making 8 batches of them)
+V ls RV_JIT_GROUP=2:1:9 rv: jit: 8 batches made of 16 regions, 0 failed
+V ls RV_JIT_BATCH=0 rv: jit: of 40 ms since this thread's translator began, 3 ms went into making regions and 11 ms into the host compiling them (and 0.0 ms into making 0 batches of them)
+== group done

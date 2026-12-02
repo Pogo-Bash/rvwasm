@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>pace</title>
+<canvas id="c" width="300" height="200"></canvas>
+<script>
+// Counts how often the page is paced: requestAnimationFrame callbacks, setTimeout(0) chains and a
+// 4 ms setTimeout chain, so that a DevTools poll's effect on each can be told apart.
+window.__pace = { raf: 0, t0: 0, t4: 0, vis: document.visibilityState, hidden: document.hidden, hasFocus: document.hasFocus(), start: performance.now() };
+const ctx = document.getElementById("c").getContext("2d");
+let n = 0;
+const DRAW = new URLSearchParams(location.search).get("draw") !== "0";
+const raf = () => { window.__pace.raf++; n++; if (DRAW || n < 30) { ctx.fillStyle = (n & 1) ? "#f00" : "#00f"; ctx.fillRect(0, 0, 300, 200); } requestAnimationFrame(raf); };
+requestAnimationFrame(raf);
+const t0 = () => { window.__pace.t0++; setTimeout(t0, 0); }; setTimeout(t0, 0);
+const t4 = () => { window.__pace.t4++; setTimeout(t4, 4); }; setTimeout(t4, 4);
+document.addEventListener("visibilitychange", () => { window.__pace.vis = document.visibilityState; });
+</script>

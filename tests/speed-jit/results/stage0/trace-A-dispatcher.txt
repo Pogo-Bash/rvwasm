@@ -1,0 +1,9 @@
+4340:Compiled function 0x13c20b07718#92 using Liftoff, took 1 μs and 12320 bytes; bodysize 15 codesize 196
+4341:Compiled function 0x13c20b07718#93 using Liftoff, took 125 μs and 126168 bytes; bodysize 4591 codesize 17872
+4343:Compiled function 0x13c20b07718#41 using Liftoff, took 133 μs and 160352 bytes; bodysize 5271 codesize 18656
+4383:Compiled function 0x13c20b07718#41 using TurboFan, took 2541 μs and 1410384 / 3093400 max/total bytes; bodysize 5271 codesize 11136 name wasm-function#41
+4399:Compiled function 0x13c20b07718#357 using Liftoff, took 17 μs and 20000 bytes; bodysize 732 codesize 2144
+4400:Compiled function 0x13c20b07718#276 using Liftoff, took 241 μs and 553264 bytes; bodysize 10030 codesize 41920
+4434:Compiled function 0x13c20b07718#93 using TurboFan, took 2750 μs and 1423568 / 3132360 max/total bytes; bodysize 4591 codesize 11728 name wasm-function#93
+4482:Compiled function 0x13c20b07718#276 using TurboFan, took 3610 μs and 2979512 / 7106088 max/total bytes; bodysize 10030 codesize 17776 name wasm-function#276
+4485:Compiled function 0x13c20b07718#357 using TurboFan, took 211 μs and 144544 / 330568 max/total bytes; bodysize 732 codesize 904 name wasm-function#357

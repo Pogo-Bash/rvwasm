@@ -34,6 +34,69 @@ const range = (from, to) => Array.from({ length: to - from }, (_, k) => from + k
 //   xhr       the disk worker's synchronous requests: { delay } before they answer, and answer(url, i) -> { status }
 //   drive     async (h) the kernel's part; check (h) -> true or what is wrong
 const scenarios = {
+  "boot set: the panel list, then (the link idle, the panel not up) the app set; at the panel the old boot list, the warm list": {
+    query: "?v=1&fetchers=3&early=1", delay: 20,
+    manifest: { panel: range(0, 8), after: range(8, 13), boot: [0, 1, 2, 8, 13, 14, 15], warm: [16, 17, 9, 18] },
+    async drive(h) {
+      await h.until(() => h.fetched().length >= 8, 8000);
+      // (a run of consecutive pieces the machine reads that no list names: read-ahead would guess at the pieces after it)
+      for (const i of [30, 31, 32]) await h.read(i);
+      await h.sleep(300);
+      h.before = h.fetched().filter((i) => i != 30 && i != 31 && i != 32).slice();   // (panel list, then the app set: the panel list was all fetched)
+      h.mark("panel");
+      new BroadcastChannel("rvwasm-phase").postMessage({ type: "panel" });
+      await h.until(() => h.fetched().length >= 8 + 5 + 3 + 3, 8000);
+      await h.sleep(150);
+    },
+    check(h) {
+      if (h.before.join() != range(0, 13).join()) return "before the panel fetched " + h.before;
+      const late = h.fetched().filter((i) => i >= 13 && (i < 30 || i > 32)).slice(0, 6);
+      const want = [13, 14, 15, 16, 17, 18].join();
+      if (late.join() != want) return "after the panel fetched " + late;
+      if (h.requests_for(9) != 1) return "piece 9 asked for " + h.requests_for(9) + " times";
+      return true;
+    } },
+
+  "boot set ?early=2: before the panel the app set trickles, one request at a time, after the panel list": {
+    query: "?v=1&fetchers=4&early=2", delay: 20,
+    manifest: { panel: range(0, 4), after: range(4, 12) },
+    async drive(h) { await h.until(() => h.fetched().length >= 12, 8000); await h.sleep(100); },
+    check(h) {
+      const apps = h.sorted().filter((e) => e.ev == "fetch" && e.phase == "start" && e.i >= 4);
+      if (apps.length != 8) return "app pieces fetched " + apps.length;
+      if (Math.max(...apps.map((e) => e.inflight)) != 1) return "app pieces in flight together: " + Math.max(...apps.map((e) => e.inflight));
+      return true;
+    } },
+
+  "boot set ?early=0: the app set waits for the panel signal": {
+    query: "?v=1&fetchers=4&early=0", delay: 10,
+    manifest: { panel: range(0, 4), after: range(4, 8) },
+    async drive(h) {
+      await h.until(() => h.fetched().length >= 4, 4000); await h.sleep(300);
+      h.n_before = h.fetched().length;
+      new BroadcastChannel("rvwasm-phase").postMessage({ type: "panel" });
+      await h.until(() => h.fetched().length >= 8, 4000);
+    },
+    check(h) { return h.n_before == 4 || "fetched " + h.n_before + " before the panel"; } },
+
+  "boot set: ?hold=0 or a manifest without `panel` is the old order (the boot list at once)": {
+    query: "?v=1&fetchers=3&hold=0", delay: 10,
+    manifest: { panel: range(0, 4), after: range(10, 14), boot: range(4, 10) },
+    async drive(h) { await h.until(() => h.fetched().length >= 6, 4000); await h.sleep(150); },
+    check(h) {
+      const got = h.fetched().slice().sort((a, b) => a - b).join();
+      return got == range(4, 10).join() || "fetched " + got;
+    } },
+
+  "boot set: a page that never says the panel is up: the app set goes when the panel list is done, the rest after the time limit": {
+    query: "?v=1&fetchers=3&holdmax=1&early=1", delay: 5,
+    manifest: { panel: range(0, 3), after: range(3, 6), boot: range(6, 9) },
+    async drive(h) { await h.until(() => h.fetched().length >= 9, 6000); await h.sleep(100); },
+    check(h) {
+      const at = (lo, hi) => h.sorted().filter((e) => e.ev == "fetch" && e.phase == "start" && e.i >= lo && e.i < hi).map((e) => e.t - h.began_at);
+      return h.fetched().slice(0, 9).join() == "0,1,2,3,4,5,6,7,8" && Math.max(...at(3, 6)) < 800 && Math.min(...at(6, 9)) >= 900 || "fetched " + h.fetched() + " at " + at(3, 6) + " / " + at(6, 9);
+    } },
+
   "boot list: in order, the pool bounded, every piece once, none from the site": {
     query: "?v=1&fetchers=3", manifest: { boot: range(10, 50) }, delay: 25,
     async drive(h) { await h.until(() => h.fetched().length >= 40, 8000); await h.sleep(100); },
@@ -164,14 +227,14 @@ const scenarios = {
   "read-ahead and the boot list: a piece at the end of the boot list that a run reaches moves up, ahead of the rest": {
     query: "?v=1&fetchers=1", manifest: { boot: range(30, 60).concat([14, 15]) }, delay: 30, xhr: { delay: 2 },
     async drive(h) {
-      await h.read(10); await h.read(11);   // a run: 12-15 are asked for (14 and 15 are queued already, at the end)
-      await h.until(() => h.fetched().length >= 8, 6000);
+      await h.read(10); await h.read(11);   // a run: 12-15 are asked for (14 and 15 are queued already, at the end; 12 and 13 are guesses)
+      await h.until(() => h.fetched().length >= 34, 6000);
     },
     check(h) {
-      // the pool fetches one at a time: the read-ahead comes before the boot list's pieces that are not started
+      // the pool fetches one at a time: what the list wants and a run reached comes first, then the list, then the guesses (they do get fetched)
       const f = h.fetched();
       const at = (i) => f.indexOf(i);
-      return [12, 13, 14, 15].every((i) => at(i) >= 0 && at(i) < at(33)) || "order " + f.join(" ");
+      return [14, 15].every((i) => at(i) >= 0 && at(i) < at(33)) && [12, 13].every((i) => at(i) > at(59)) || "order " + f.join(" ");
     } },
 
   "prefetch is from the object storage only: a refusal is not made up from the site, the kernel's own request still falls back to it": {
@@ -304,6 +367,32 @@ const scenarios = {
     async drive(h) { for (const i of range(0, 24)) await h.read(i); },
     check(h) { return h.xhr().length == 24 && h.fetched().length == 0 || "own requests " + h.xhr().length; } },
 
+  // Packed pieces (manifest enc "br" + packed): the fetcher asks for HASH.br.bin and falls back to HASH.bin.
+  "packed boot list: every piece fetched ahead from its packed object, none whole": {
+    query: "?v=1&fetchers=3", manifest: { boot: range(10, 30), enc: "br", packed: "f".repeat(Math.ceil(PIECES / 4)) }, delay: 5,
+    async drive(h) { await h.until(() => h.fetched().length >= 20, 8000); await h.sleep(100); },
+    check(h) { return h.fetch_urls().length == 20 && h.fetch_urls().every((u) => u.endsWith(".br.bin")) || h.fetch_urls().length + " requests"; } },
+  "packed objects missing: the whole piece is asked for right after, and packed given up after three": {
+    query: "?v=1&fetchers=1", manifest: { boot: range(10, 30), enc: "br", packed: "f".repeat(Math.ceil(PIECES / 4)) }, delay: 5,
+    fetch: (i, n, url) => url.endsWith(".br.bin") ? { status: 404 } : {},
+    async drive(h) { await h.until(() => h.fetch_urls().filter((u) => !u.endsWith(".br.bin")).length >= 20, 8000); await h.sleep(100); },
+    check(h) {
+      const u = h.fetch_urls();
+      const packed = u.filter((x) => x.endsWith(".br.bin")).length;
+      return packed == 3 && u.length == 23 && h.fetched().length == 23 || packed + " packed requests of " + u.length;
+    } },
+  "packed object refused with a Retry-After: the pool pauses, the whole piece is not asked for behind it": {
+    query: "?v=1&fetchers=1", manifest: { boot: range(10, 14), enc: "br", packed: "f".repeat(Math.ceil(PIECES / 4)) }, delay: 5,
+    fetch: (i, n, url) => n == 1 ? { status: 429, headers: { "retry-after": "1" } } : {},
+    async drive(h) { await h.until(() => h.fetched().length >= 5, 8000); await h.sleep(100); },
+    check(h) { const u = h.fetch_urls(); return u[0].endsWith(".br.bin") && u[1].endsWith(".br.bin") && u[1] == u[0] || "urls " + u.join(" "); } },
+
+  "a piece with the wrong bytes (right size) is not kept by the pool: the kernel's own request gets the right one": {
+    query: "?v=1&fetchers=2", manifest: { boot: [10, 11, 12, 13] }, delay: 5,
+    fetch: (i) => i == 11 ? { corrupt: true } : {},
+    async drive(h) { await h.until(() => h.fetched().length >= 5, 4000); await h.sleep(150); await h.read(11); },
+    check(h) { return h.fetched().filter((i) => i == 11).length <= 2 && h.xhr().length >= 1 || "piece 11 asked " + h.fetched().filter((i) => i == 11).length + " times, own requests " + h.xhr().length; } },
+
   // The browser takes the files away while the pool is writing what it fetched (tests/disk-worker-lost.js has the rest of the
   // storage that goes: here only the pool's part): after `kill_after` writes of pieces the handles answer 4294967292.
   "the files are taken away while pieces are fetched ahead: one line, the pool stops, every piece is still read right": {
@@ -338,7 +427,7 @@ if (!isMainThread) {
     const b = piece_bytes(i);
     return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
   };
-  const index_of = (url) => url.startsWith(STORE) ? by_hash.get(url.slice(STORE.length, -4)) : Number(url.slice(url.lastIndexOf("/") + 1));
+  const index_of = (url) => url.startsWith(STORE) ? by_hash.get(url.slice(STORE.length).replace(/(\.br)?\.bin$/, "")) : Number(url.slice(url.lastIndexOf("/") + 1));
 
   if (role == "deaf") {
     // (a nested worker that never comes up)
@@ -346,16 +435,16 @@ if (!isMainThread) {
     let inflight = 0, n = 0;
     globalThis.fetch = async (url) => {
       const i = index_of(url);
-      const spec = (sc.fetch && sc.fetch(i, ++n)) || {};
+      const spec = (sc.fetch && sc.fetch(i, ++n, url)) || {};
       inflight++;
-      port.postMessage({ ev: "fetch", phase: "start", i, t: now(), inflight });
+      port.postMessage({ ev: "fetch", phase: "start", i, t: now(), inflight, url });
       let status = 0;
       try {
         if (spec.hang) await new Promise(() => {});
         await new Promise((resolve) => setTimeout(resolve, spec.delay ?? sc.delay ?? 20));
         if (spec.throws) throw new TypeError("Failed to fetch");
         status = spec.status ?? 200;
-        return { status, headers: { get: (k) => (spec.headers || {})[k.toLowerCase()] ?? null }, arrayBuffer: async () => body_of(i) };
+        return { status, headers: { get: (k) => (spec.headers || {})[k.toLowerCase()] ?? null }, arrayBuffer: async () => spec.corrupt ? Buffer.from(body_of(i)).map((b) => b ^ 1).buffer : body_of(i) };
       } finally {
         inflight--;
         port.postMessage({ ev: "fetch", phase: "end", i, t: now(), status });
@@ -453,6 +542,7 @@ if (!isMainThread) {
       mark: (k) => { marks[k] = now(); },
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       until: async (pred, ms) => { const end = Date.now() + ms; while (!pred()) { if (Date.now() > end) throw new Error("timed out waiting"); await new Promise((r) => setTimeout(r, 10)); } },
+      fetch_urls: () => events.filter((e) => e.ev == "fetch" && e.phase == "start").map((e) => e.url),
       fetched: () => events.filter((e) => e.ev == "fetch" && e.phase == "start").sort((a, b) => a.t - b.t).map((e) => e.i),
       xhr: () => events.filter((e) => e.ev == "xhr" && e.phase == "start"),
       xhr_events: (piece, phase) => events.filter((e) => e.ev == "xhr" && e.piece == piece && e.phase == phase).sort((a, b) => a.t - b.t),

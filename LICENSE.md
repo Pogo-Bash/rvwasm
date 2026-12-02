@@ -21,6 +21,7 @@ Where a file carries an `SPDX-License-Identifier` line, that line governs the fi
 |---|---|---|
 | `rv/`, `wlserver/*.js`, `wlserver/*.md`, `gpu/` (except what is listed below), `hostnode/`, `hostopen/`, `probes/`, `tests/`, `docker/`, `docker-compose.yml`, `site/`, `docs/*.md` and `docs/usability-audit-2026-10-10/`, `results/`, and `tools/` (except what is listed below) | GPL-2.0-or-later | rvwasm's own code and writing |
 | `gpu/vdec/` (the video decoder driver) | MIT (its file headers) | own code |
+| `gpu/webgpu/mesa/src/webgpu/{vulkan,compiler,poly,include}` (the vkwg library: the wgvk Vulkan-on-WebGPU driver, the NIR-to-WGSL compiler, the libpoly glue, the public headers), `gpu/webgpu/profiles/*.py`, `gpu/webgpu/build/*.sh` | MIT (their file headers: `Copyright (c) 2026 Swap`) | own code, relicensed 2026-10-22 so the library can be published and offered to Mesa; the rest of `gpu/webgpu/` (`rvgpu/`, `vkr/`, `vfront/`, tests) keeps the GPL-2.0-or-later of the `gpu/` row |
 | `patches/kernel-*.diff`, `docs/upstream/patches/kernel/` | GPL-2.0-only | patches to the Linux kernel as built by linux-wasm; the new files carry `GPL-2.0-only` headers |
 | `patches/linux-wasm-runtime.diff`, `patches/linux-wasm-script.diff`, `docs/upstream/patches/runtime/`, `tools/patch-runtime.py`, `tools/www/dev.html` | GPL-2.0-only | derived from Joel Severin's linux-wasm (`runtime/` and `linux-wasm.sh`), which is `GPL-2.0-only` |
 | `patches/musl-wasm64.diff`, `docs/upstream/patches/musl/` | MIT | patches to musl libc |

@@ -1,5 +1,7 @@
 # The machine with Docker
 
+Without Docker (serve.py on its own, or any static host): docs/static-hosting.md.
+
 Two images and one compose file (`docker-compose.yml` at the top of the repository). The short version is
 README.md, "Run it".
 

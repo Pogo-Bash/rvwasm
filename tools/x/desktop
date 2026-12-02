@@ -78,6 +78,9 @@ sound_start() {
 	[ -e /dev/snd/pcmC0D0p ] || return
 	if [ "$RV_SOUND" != pipewire ] && command -v pulseaudio > /dev/null; then
 		pulseaudio --check 2> /dev/null && return
+		# (ALSA's snippet for the A/52 (AC-3) encoder makes PulseAudio's card probe load the a52 plugin, which links libavcodec and, with it,
+		# libcodec2, x265, aom, SvtAv1, jxl, rsvg ... about 60 MiB read at every first boot for nothing: no program here sends A/52.)
+		rm -f /etc/alsa/conf.d/60-a52-encoder.conf 2> /dev/null
 		pulseaudio --daemonize=yes --exit-idle-time=-1 --log-target=file:/root/sound.log \
 			-L "module-alsa-card device_id=0 name=wasm card_name=wasm" 2> /dev/null
 	elif command -v pipewire > /dev/null && command -v wireplumber > /dev/null; then
@@ -110,7 +113,7 @@ sound_start() {
 		} >> /root/sound.log 2>&1
 	fi
 }
-sound_start
+sound_start &   # (not waited for: PulseAudio takes about a second, and nothing before the panel plays; programs connect when it is up)
 
 # Passwords. Chromium and KDE would each ask for the KDE Wallet here (Chromium picks it because the session is KDE), and
 # the Wallet's first-use dialog (KNewWalletDialog, KWallet 6: no kwalletrc key chooses its type) has "Use GPG encryption"
@@ -201,7 +204,16 @@ kde_environment() {
 		rm -f "$HOME/.cache/rv-ksycoca-menu"
 	fi
 	# A default profile of the user's own (konsolerc names one) that says nothing about it: off too.
-	profile=$(kreadconfig6 --file konsolerc --group "Desktop Entry" --key DefaultProfile 2> /dev/null)
+	# (read by the shell itself: kreadconfig6 is a Qt program, 0.13 s of start-up at every boot for one key)
+	profile= section=
+	if [ -f "$HOME/.config/konsolerc" ]; then
+		while IFS= read -r line; do
+			case $line in
+			"["*) section=$line ;;
+			DefaultProfile=*) [ "$section" = "[Desktop Entry]" ] && profile=${line#DefaultProfile=} ;;
+			esac
+		done < "$HOME/.config/konsolerc"
+	fi
 	if [ "${RV_DESKTOP_DEFAULTS:-1}" != 0 ] && [ -n "$profile" ] && [ -f "$HOME/.local/share/konsole/$profile" ] &&
 		! grep -q '^BidiRenderingEnabled=' "$HOME/.local/share/konsole/$profile"; then
 		kwriteconfig6 --file "$HOME/.local/share/konsole/$profile" --group "Terminal Features" \
@@ -282,6 +294,12 @@ if [ "$1" = wayland ] || [ "$1" = wayland-x ] || [ "$1" = x11 ]; then
 		fi
 		if [ -x "$NQ_PLASMASHELL" ] && [ "$PLASMA_NATIVE" != 0 ]; then
 			echo "desktop: the native plasmashell, $NQ_PLASMASHELL" >&2
+			# fontconfig for the native programs (nqs-run takes FONTCONFIG_FILE if it is set): the nqs disk's conf with Debian's caches added, so the
+			# first native program of a boot finds the font list made at image build and does not open every font file (4 Noto CJK files alone are 92 MiB).
+			if [ -z "$FONTCONFIG_FILE" ] && [ -f /opt/nq-shared/etc/fonts/fonts.conf ]; then
+				sed 's|<cachedir>/tmp/fontconfig</cachedir>|<cachedir>/var/cache/fontconfig</cachedir>&|' /opt/nq-shared/etc/fonts/fonts.conf > /tmp/rv-nqs-fonts.conf &&
+					export FONTCONFIG_FILE=/tmp/rv-nqs-fonts.conf
+			fi
 			# (and the QML packages it brings that Debian's disk has not: plasma-native-get, /run/nq/share)
 			nq_share=$(dirname "$NQ_PLASMASHELL")/share
 			[ -d "$nq_share" ] && export XDG_DATA_DIRS=$nq_share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
@@ -556,6 +574,9 @@ if [ "$1" = wayland ] || [ "$1" = wayland-x ] || [ "$1" = x11 ]; then
 			export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 		fi
 	fi
+	# kded6 (started by the bus for plasmashell) initialises EGL at its start for no window: libEGL -> Mesa's libgallium (25 MiB) -> libLLVM (104 MiB) -> libz3
+	# (21 MiB), 150 MiB read through rv's whole-file mapping. Programs the bus starts are given no EGL vendor; the programs the desktop starts itself are not.
+	[ -n "$DBUS_SESSION_BUS_ADDRESS" ] && dbus-update-activation-environment __EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent 2> /dev/null
 	rvgpu_start
 	# With the GPU server, the window server takes buffers that are GPU resources (zwp_linux_dmabuf_v1).
 	[ "$RVGPU" != 0 ] && export WLSERVER_DMABUF=1
@@ -567,30 +588,42 @@ if [ "$1" = wayland ] || [ "$1" = wayland-x ] || [ "$1" = x11 ]; then
 	[ "$RVGPU" != 0 ] && export WLSERVER_DMABUF_DEVICE=${WLSERVER_DMABUF_DEVICE:-226:128}
 	# Whose shell the desktop is: the page's, or plasmashell's (wlserver/plasmashell.js).
 	echo "$shell" > "$XDG_RUNTIME_DIR/wlserver.shell"
-	if [ "$shell" = plasma ]; then
-		WLSERVER_SHELL=plasma HOSTNODE_HOME=/run/wlserver /run/hostnode/hostnode > /root/wlserver.log 2>&1 &
-	else
-		HOSTNODE_HOME=/run/wlserver /run/hostnode/hostnode > /root/wlserver.log 2>&1 &
-	fi
-	server=$!
+	# The window server, started here and again by the supervisor below if it dies soon after a start.
+	start_server() {
+		rm -f "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+		if [ "$shell" = plasma ]; then
+			WLSERVER_SHELL=plasma HOSTNODE_HOME=/run/wlserver /run/hostnode/hostnode > /root/wlserver.log 2>&1 &
+		else
+			HOSTNODE_HOME=/run/wlserver /run/hostnode/hostnode > /root/wlserver.log 2>&1 &
+		fi
+		server=$!
+		server_started=$(date +%s)
 
-	# Up to ten seconds for the socket to appear.
-	i=0
-	while [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; do
-		if ! kill -0 $server 2> /dev/null; then
-			echo "desktop: the window server did not start (see /root/wlserver.log)" >&2
-			exit 1
-		fi
-		i=$((i + 1))
-		if [ $i -gt 100 ]; then
-			echo "desktop: no $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY after ten seconds" >&2
-			exit 1
-		fi
-		sleep 0.1
-	done
+		# Up to ten seconds for the socket to appear.
+		i=0
+		while [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; do
+			if ! kill -0 $server 2> /dev/null; then
+				echo "desktop: the window server did not start (see /root/wlserver.log)" >&2
+				return 1
+			fi
+			i=$((i + 1))
+			if [ $i -gt 100 ]; then
+				echo "desktop: no $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY after ten seconds" >&2
+				return 1
+			fi
+			sleep 0.1
+		done
+	}
+	start_server || exit 1
 	if [ $# -eq 0 ] && [ "$mode" != wayland-x ]; then
 		wait $server
 		exit $?
+	fi
+	# plasmashell asks the bus for org.kde.ActivityManager as it starts and waits for it (StartServiceByName 0.25 s, then its first
+	# calls 0.1-0.5 s each): kactivitymanagerd is started here, as soon as the server listens, so that it is up by then (a second
+	# start by the bus, if the race is lost, ends on its own: KDBusService unique).
+	if [ "$shell" = plasma ] && command -v kactivitymanagerd > /dev/null; then
+		kactivitymanagerd > /root/kactivitymanagerd.log 2>&1 &
 	fi
 	rvgpu_use
 	# RV_PANEL_REPLACE=1: replace the session's plasmashell once the session has settled. Off: it was meant for
@@ -614,9 +647,10 @@ if [ "$1" = wayland ] || [ "$1" = wayland-x ] || [ "$1" = x11 ]; then
 	fi
 	# plasmashell is supervised (J11): about 1 cold boot in 12 loses it silently a moment after it starts (no process,
 	# empty log, no exit status; the script's wait never returned and the desktop stayed a wallpaper). It is started
-	# directly in the background and polled with kill -0 (a wait that does not wake cannot hang this); if it is gone
-	# within 120 s it is started again, up to 3 times, each restart logged to /root/desktop-status.log.
-	# RV_PLASMA_SUPERVISE=0 turns this off.
+	# directly in the background and polled with kill -0 (a wait that does not wake cannot hang this); if it, or the
+	# window server under it, is gone within 120 s it is started again, up to 3 times, each restart logged to
+	# /root/desktop-status.log (with the end of the logs: the console scrolls away). Past 120 s, or after the three,
+	# it is left alone: that is a person quitting it. RV_PLASMA_SUPERVISE=0 turns this off.
 	if [ "$shell" = plasma ] && [ "$mode" = wayland ] && [ "${RV_PLASMA_SUPERVISE:-1}" != 0 ] && [ -n "$DBUS_SESSION_BUS_ADDRESS" ] && { [ "$1" = sh ] || [ "$1" = env ]; }; then
 		tries=0
 		while :; do
@@ -628,8 +662,24 @@ if [ "$1" = wayland ] || [ "$1" = wayland-x ] || [ "$1" = x11 ]; then
 			wait $spid
 			status=$?
 			age=$(($(date +%s) - t0))
-			echo "desktop: plasmashell gone after ${age}s status $status" >> /root/desktop-status.log
+			echo "desktop: plasmashell gone after ${age}s status $status (window server: $(kill -0 $server 2> /dev/null && echo up || echo gone))" |
+				tee -a /root/desktop-status.log >&2
+			[ -s /root/plasmashell.log ] && tail -n 5 /root/plasmashell.log >> /root/desktop-status.log
 			[ $age -lt 120 ] && [ $tries -lt 3 ] || break
+			# (a plasmashell started with --replace, by a Global Theme's layout or by hand, ends the one it replaces with no failure:
+			# its successor owns the shell's name on the bus, and is not started a second time)
+			if dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.NameHasOwner string:org.kde.plasmashell \
+				2> /dev/null | grep -q 'boolean true'; then
+				echo "desktop: another plasmashell has taken over: not starting one" >> /root/desktop-status.log
+				break
+			fi
+			if ! kill -0 $server 2> /dev/null; then
+				echo "desktop: the window server ended after $(($(date +%s) - server_started)) s: starting it again" >> /root/desktop-status.log
+				cp /root/wlserver.log "/root/wlserver.$tries.log" 2> /dev/null
+				start_server || break
+				rvgpu_use
+			fi
+			cp /root/plasmashell.log "/root/plasmashell.$tries.log" 2> /dev/null
 			tries=$((tries + 1))
 		done
 	else

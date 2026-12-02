@@ -398,12 +398,87 @@
   <script src="background.js"></script>
   <script>
     const variant = "wasm64_nommu";
-    const version = +new Date();   // never serve stale kernels or initramfs from cache
+    // The files a build changes (the kernel, the boot image, the Workers' scripts) are asked for by the SAME address on every visit. The
+    // server sends them with "no-cache" and an ETag, so the browser asks "has this changed?" (answer 304, no body) before it uses its copy:
+    // never a stale kernel, and a return visit takes the 2.4 MB kernel (with the machine code the browser compiled for it last time, which
+    // only a response from the HTTP cache can bring back) and the 15 MB boot image from the cache. (The address used to carry the load time
+    // ("?v=<ms>"): a new address every visit, so every visit downloaded both again and the browser's compiled code was never found.)
+    // The requests that say it themselves use cache: "no-cache" (validate first, whatever headers the server sends). ?nocache on the page's
+    // address brings the old behaviour back (a new address for every file every time), for a server that sends no validators.
+    const query = new URLSearchParams(location.search);
+    const stamp = query.has("nocache") ? "v=" + Date.now() : "";
+    const url_of = (name, ...pairs) => { const all = [stamp, ...pairs].filter(Boolean); return name + (all.length ? "?" + all.join("&") : ""); };
     let output = "";
     let os = null;
     let resolveReady;
     window.linuxReady = new Promise((resolve) => { resolveReady = resolve; });
     window.linuxLog = [];
+    // When each step of the start was done, in ms after the page's navigation began (performance.now(); tools read it: tests/wasmdyn/return-visit.sh).
+    const marks = window.rvStartMarks = {};
+    const mark = (name) => { marks[name] = Math.round(performance.now()); };
+    // The start, in parallel: everything the machine needs that does not depend on another answer is asked for NOW, before the page's scripts
+    // have all run (this script comes after them, but the downloads below do not wait for the rest of the page). The kernel is compiled as it
+    // downloads; the boot image, the site's settings (then the relay's address after them) and the emulator's hash all travel at once.
+    // Before, each of these started when the one before it was done (kernel compiled, then the boot image, then the settings, then the
+    // relay). Measured (the manual test sheets): on a fast link the whole phase is 0.25 s, on a 20 Mbit/s link the machine
+    // starts when the boot image is down either way (7.7 s); a page-side prefetch of the first pieces, tried here, only delayed the boot
+    // image (machine start 14.5 s) and was dropped.
+    const early = {};
+    {
+      const image = query.get("image");
+      early.kernel = WebAssembly.compileStreaming(fetch(url_of("vmlinux-" + variant + ".wasm"), { cache: "no-cache" })).then((module) => { mark("kernel"); return module; });
+      early.initrd = fetch(url_of("initramfs-" + (image ? image + "-" : "") + variant + ".cpio.gz"), { cache: "no-cache" })
+        .then((response) => response.arrayBuffer()).then((bytes) => { mark("initrd"); return bytes; });
+      // What the server says the defaults are (docker/serve.py's rv-site.json: the relay's port and the disk, as docker-compose.yml set them
+      // up); the dev server has no such file, and the defaults are the ones in the code below.
+      early.site = fetch("rv-site.json", { cache: "no-store" }).then((answer) => answer.ok ? answer.json() : {}).catch(() => ({})).then((site) => { mark("site"); return site; });
+      early.sha = fetch(url_of("rv.sha256"), { cache: "no-cache" }).then((r) => r.ok ? r.text() : "", () => "");
+      // The network relay (tools/net-relay.py): on this host, port 8001 (or the site's), unless ?net=URL or ?net=off says otherwise.
+      early.net = early.site.then(async (site) => {
+        const net_param = query.get("net");
+        // (A server behind a reverse proxy names a path on its own address instead of a port: "net_path": "/relay" is wss://HOST/relay when
+        // the page came over https, docs/deploy.md.)
+        // A static site (docs/static-hosting.md) has no relay of its own: its rv-site.json says "net": "off" (no network, and no request to look for
+        // one), or "net_url": "wss://HOST[:PORT][/PATH]" (a relay somewhere else; ws:// is for a relay on localhost). ?net= in the address wins over both.
+        const net_default = typeof site.net_path == "string" && /^\/[A-Za-z0-9_\/-]*$/.test(site.net_path)
+          ? (location.protocol == "https:" ? "wss://" : "ws://") + location.host + site.net_path.replace(/\/$/, "")
+          : typeof site.net_url == "string" && /^wss?:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?(\/[A-Za-z0-9_\/-]*)?$/.test(site.net_url)
+            ? site.net_url.replace(/\/$/, "")
+            : "ws://" + location.hostname + ":" + (Number(site.net_port) || 8001);
+        let net_url = net_param == "off" || (!net_param && site.net == "off") ? null : net_param || net_default;
+        // An address of this machine's own on the relay's network: the relay has one for every page that asks. (The last number of
+        // 10.0.5.N. If the relay does not answer, a random one, never the same for every visitor: a relay refuses a second machine with an
+        // address that is taken.)
+        let net_address = 2 + Math.floor(Math.random() * 249);
+        if (net_url) {
+          // (A relay that is busy says 429 or 503 with Retry-After: wait that long, a few times, before taking a number of our own.)
+          for (let attempt = 0; attempt < 4; attempt++) {
+            try {
+              const answer = await fetch(net_url.replace(/^ws/, "http") + "/address", { cache: "no-store" });
+              if (answer.ok) {
+                net_address = Number(await answer.text()) || net_address;
+                break;
+              }
+              if (answer.status != 429 && answer.status != 503) {
+                break;
+              }
+              const wait = Math.min(Math.max(Number(answer.headers.get("Retry-After")) || 2, 1), 10);
+              console.log("[net] rvRelay is busy (" + answer.status + "), asking again in " + wait + " s");
+              await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+            } catch (error) {
+              break;
+            }
+          }
+          // ctl=1: this page understands the relay's messages about who has the network (netBanner, in the head)
+          net_url += "/?ip=" + net_address + "&ctl=1";
+        }
+        mark("relay");
+        return { site, net_url, net_address };
+      });
+      for (const promise of [early.kernel, early.initrd, early.net]) {
+        promise.catch(() => {});   // (the start below awaits them and handles what went wrong; this only keeps an early failure from being reported twice)
+      }
+    }
 
     // Run one shell command. The marker is printed by the shell after the command, with
     // its exit status; the echoed command line has "$?" there instead of digits.
@@ -496,7 +571,7 @@
       });
       // (The count goes up when the watching thread asks, by a message: a timer of a page that is not in front
       // runs once a minute, and that is not the main thread standing still.)
-      const watchdog = new RealWorker("watchdog.js?v=" + version, { name: "watchdog" });
+      const watchdog = new RealWorker(url_of("watchdog.js"), { name: "watchdog" });
       watchdog.addEventListener("message", () => Atomics.add(words, 0, 1));
       watchdog.postMessage({ words: words });
     }
@@ -520,7 +595,7 @@
         }
       };
       try {
-        const vmlinux = await WebAssembly.compileStreaming(fetch("vmlinux-" + variant + ".wasm?v=" + version));
+        const vmlinux = await early.kernel;   // (asked for, and compiled as it came, at the top of this script)
         const pool_param = new URLSearchParams(location.search).get("pool");
         const pool = pool_param !== null ? Number(pool_param) || 0
                      : Math.max(2, Math.min(8, Math.ceil((navigator.hardwareConcurrency || 4) / 2)));
@@ -624,7 +699,12 @@
             if (!m || !Array.isArray(m.hashes) || !m.base) {
               continue;
             }
+            if (o.workerHolds !== false && Array.isArray(m.panel) && m.panel.length) {
+              continue;   // (a disk with a boot set: its disk worker fetches what comes after the panel, packed, in order: disk-worker.js)
+            }
             const base = new URL(m.base.endsWith("/") ? m.base : m.base + "/", o.base).href;
+            // a piece the manifest has packed (HASH.br.bin, sent with Content-Encoding: br) is fetched packed: the disk worker asks for the same URL
+            const packedBit = (i) => m.enc == "br" && typeof m.packed == "string" && ((parseInt(m.packed[i >> 2] || "0", 16) >> (3 - (i & 3))) & 1) == 1;
             let list = Array.isArray(m.warm) ? m.warm : null;
             if (!list && d.all) {
               list = [];
@@ -635,7 +715,7 @@
               }
             }
             if (list && list.length) {
-              plans.push({ name: d.name, id: m.id, urls: list.filter((i) => m.hashes[i]).map((i) => base + m.hashes[i] + ".bin") });
+              plans.push({ name: d.name, id: m.id, urls: list.filter((i) => m.hashes[i]).map((i) => base + m.hashes[i] + (packedBit(i) ? ".br.bin" : ".bin")) });
             }
           }
           const key = "rv-warm-" + plans.map((p) => p.name + ":" + p.id).join(",");
@@ -761,57 +841,11 @@
             boot_cmdline += " autostart=0";
           }
         }
-        // ?image=debian loads the image that has a Debian system in /debian (tools/build-debian-image.sh).
-        const params = new URLSearchParams(location.search);
-        const image = params.get("image");
-        const initrd = await (await fetch("initramfs-" + (image ? image + "-" : "") + variant
-                                          + ".cpio.gz?v=" + version)).arrayBuffer();
-        // What the server says the defaults are (docker/serve.py's rv-site.json: the relay's port and the disk, as
-        // docker-compose.yml set them up); the dev server has no such file, and the defaults are the ones below.
-        let site = {};
-        try {
-          const answer = await fetch("rv-site.json", { cache: "no-store" });
-          if (answer.ok) {
-            site = await answer.json();
-          }
-        } catch (error) {
-        }
-        // The network relay (tools/net-relay.py): on this host, port 8001 (or the site's), unless ?net=URL or
-        // ?net=off says otherwise.
-        const net_param = params.get("net");
-        // (A server behind a reverse proxy names a path on its own address instead of a port: "net_path":
-        // "/relay" is wss://HOST/relay when the page came over https, docs/deploy.md.)
-        const net_default = typeof site.net_path == "string" && /^\/[A-Za-z0-9_\/-]*$/.test(site.net_path)
-          ? (location.protocol == "https:" ? "wss://" : "ws://") + location.host + site.net_path.replace(/\/$/, "")
-          : "ws://" + location.hostname + ":" + (Number(site.net_port) || 8001);
-        let net_url = net_param == "off" ? null : net_param || net_default;
-        // An address of this machine's own on the relay's network: the relay has one for every page that asks.
-        // (The last number of 10.0.5.N. If the relay does not answer, a random one, never the same for every
-        // visitor: a relay refuses a second machine with an address that is taken.)
-        let net_address = 2 + Math.floor(Math.random() * 249);
-        if (net_url) {
-          // (A relay that is busy says 429 or 503 with Retry-After: wait that long, a few times, before taking a
-          // number of our own.)
-          for (let attempt = 0; attempt < 4; attempt++) {
-            try {
-              const answer = await fetch(net_url.replace(/^ws/, "http") + "/address", { cache: "no-store" });
-              if (answer.ok) {
-                net_address = Number(await answer.text()) || net_address;
-                break;
-              }
-              if (answer.status != 429 && answer.status != 503) {
-                break;
-              }
-              const wait = Math.min(Math.max(Number(answer.headers.get("Retry-After")) || 2, 1), 10);
-              console.log("[net] rvRelay is busy (" + answer.status + "), asking again in " + wait + " s");
-              await new Promise((resolve) => setTimeout(resolve, wait * 1000));
-            } catch (error) {
-              break;
-            }
-          }
-          // ctl=1: this page understands the relay's messages about who has the network (netBanner, in the head)
-          net_url += "/?ip=" + net_address + "&ctl=1";
-        }
+        // ?image=debian loads the image that has a Debian system in /debian (tools/build-debian-image.sh); the request is at the top of this
+        // script. What the server says the defaults are, and the relay's address (also asked for there):
+        const params = query;
+        const initrd = await early.initrd;
+        const { site, net_url, net_address } = await early.net;
         // /init gives the interface that address, and the system the time zone of the person in front of it.
         boot_cmdline += " ip=10.0.5." + net_address;
         // The resolver the server names (a relay with a DNS allowlist answers on its own address), /init writes it
@@ -833,10 +867,10 @@
         const disk_name = params.has("disk") ? params.get("disk") : site.disk || null;
         // ?fetchers=N (pieces fetched ahead at a time, default 6, 0 for none) and ?trace (a line for every piece the
         // machine touches) go on to the disk workers (disk-worker.js).
-        const disk_query = ["fetchers", "trace"].filter((key) => params.has(key))
-          .map((key) => "&" + key + "=" + encodeURIComponent(params.get(key))).join("");
+        const disk_query = ["fetchers", "trace", "packed", "check", "hold", "holdmax", "early"].filter((key) => params.has(key))
+          .map((key) => key + "=" + encodeURIComponent(params.get(key)));
         const disk = !disk_name ? null : [{
-          worker: "disk-worker.js?v=" + version + disk_query,
+          worker: url_of("disk-worker.js", ...disk_query),
           url: "disk/" + disk_name + "/",
           name: disk_name,
           reset: params.has("fresh"),
@@ -848,7 +882,7 @@
         // then on the system's disk, and goes when that does), ?fresh-home forgets it.
         if (disk && params.get("home") != "off") {
           disk.push({
-            worker: "disk-worker.js?v=" + version + disk_query,
+            worker: url_of("disk-worker.js", ...disk_query),
             url: "disk/home/",
             keep: true,
             name: "home-" + (params.get("home") || "home"),
@@ -862,7 +896,7 @@
         // Firefox without ?dl=1): then the machine has the disks it had.
         if (disk && dl_wanted && params.get("home") != "off") {
           disk.push({
-            worker: "disk-worker.js?v=" + version + disk_query,
+            worker: url_of("disk-worker.js", ...disk_query),
             url: "disk/nqs/",
             name: "nqs",
             reset: params.has("fresh"),
@@ -898,8 +932,7 @@
         const jit_megabytes = params.has("jitcache") ? Number(params.get("jitcache")) : 384;
         // Only the emulator may use it (tools/patch-runtime.py, 29): the SHA-256 of the staged rv, which the server
         // has next to the page (tools/stage.sh). Without that, no store.
-        const jit_program = jit_megabytes > 0 ? await fetch("rv.sha256?v=" + version).then((r) => r.ok ? r.text() : "",
-                                                                                          () => "") : "";
+        const jit_program = jit_megabytes > 0 ? await early.sha : "";
         const jit_cache = !(jit_megabytes > 0) || !/^[0-9a-f]{64}\s*$/.test(jit_program) ? null : await jitcache.open({
           megabytes: jit_megabytes,
           program: jit_program.trim(),
@@ -907,7 +940,8 @@
           reset: params.has("fresh-jitcache"),
           log: log,
         });
-        os = await linux("linux-worker.js?v=" + version, variant, vmlinux, boot_cmdline, initrd, log, console_write,
+        mark("machine");
+        os = await linux(url_of("linux-worker.js"), variant, vmlinux, boot_cmdline, initrd, log, console_write,
                          net_url, document.getElementById("screen"), disk,
                          jit_cache ? { buffer: jit_cache, program: jit_program.trim() } : null);
         window.linuxJitCache = jit_cache;  // (for tools: jitcache.info(linuxJitCache))
@@ -918,6 +952,7 @@
           const names = new Set(disk.map((d) => d.name));
           warmDisks({
             base: location.href,
+            workerHolds: params.get("hold") !== "0",
             disks: [{ name: disk_name, url: "disk/" + disk_name + "/" }, ...(names.has("nqs") ? [{ name: "nqs", url: "disk/nqs/", all: true }] : [])],
             fetchJson: async (url) => { try { return await (await fetch(url, { cache: "no-store" })).json(); } catch (error) { return null; } },
             fetchPiece: async (url) => { const r = await fetch(url); if (!r.ok) { throw new Error("HTTP " + r.status); } return (await r.arrayBuffer()).byteLength; },
@@ -930,6 +965,19 @@
             setDone: (key) => { try { localStorage.setItem(key, "1"); } catch (error) { } },
             log,
           }).catch((error) => log("[Warm]: stopped (" + error.message + ")"));
+        }
+        if (disk && typeof BroadcastChannel == "function") {
+          // The panel is up: tell the disk workers (disk-worker.js, "The boot set"), which have held back what the panel does not need
+          // (the same measure as the warm-up above: a window of the window server besides the desktop's own)
+          const phase = new BroadcastChannel("rvwasm-phase");
+          const watch = setInterval(() => {
+            const d = window.rvDisplay;
+            if (d && d.stats && d.stats.windows >= 2) {
+              clearInterval(watch);
+              phase.postMessage({ type: "panel" });
+              log("[Disk]: the panel is up");
+            }
+          }, 250);
         }
         if (os.dl && os.dl.enabled) {
           // The native programs: compile the libraries of dl/libs.json that the manifest marks "preload" now, as they stream in

@@ -4,6 +4,7 @@
     r2-publish.py DIST [--base URL] [--jobs N] [--dry-run] [--disk NAME ...] [--boot-dir DIR]
     r2-publish.py DIST --boot-only [--boot-dir DIR]
     r2-publish.py DIST --dl [--dl-base URL] [--dry-run]
+    r2-publish.py DIST --pack PACKDIR [--base URL] [--limit N] [--dry-run]
 
 For every DIST/disk/NAME/ (tools/split-disk.py's pieces and manifest.json):
 
@@ -20,6 +21,9 @@ For every DIST/disk/NAME/ (tools/split-disk.py's pieces and manifest.json):
                  ahead (tools/www/disk-worker.js "Fetching ahead")
      and nothing else changed (the `id` stays: browsers keep what they have of the disk).
 
+         panel, after   (if DIR/NAME-panel.json, DIR/NAME-after.json exist) the boot set: the pieces a boot reads before the panel, and the
+                 ones the first program reads after it (tests/wasmdyn/bootset.sh makes them; tools/www/disk-worker.js "The boot set")
+
 The boot list is docker/boot/NAME.json (--boot-dir), made from a traced cold boot by tools/boot-list.py:
 {"id", "boot": [piece numbers], "hashes": [their sha256]}. When its `id` is the disk's, `boot` is used as it is; when
 the disk is another one (a release since), the list is carried over by hash, to the pieces that have those hashes now.
@@ -33,6 +37,15 @@ immutable Cache-Control: the key is a hash of the bytes, so a name never changes
 uploaded; then, once the bucket holds all of them with the right size, libs.json is rewritten (last) so that each library's
 `url` is the absolute bucket address. The files stay in DIST/www/dl too (the site's own fallback, Caddyfile zone dl).
 Nothing but the dl files is touched in this mode (no disk is hashed or uploaded). Run it again and it changes nothing.
+
+--pack PACKDIR: the brotli-packed pieces made by tools/pack-pieces.js (PACKDIR/<sha256>.br.bin and packed.json). Each is
+uploaded as the object PREFIX/<sha256>.br.bin with "Content-Encoding: br" (and the same Content-Type and immutable
+Cache-Control): a browser unpacks it in its network stack, so the page's fetch gets the piece itself. The whole objects
+(<sha256>.bin) stay: they are the fallback, and a manifest from before this still works. Then, last, each manifest gets
+`enc: "br"` and `packed`, a hex string with one bit per piece (as `present`) for the pieces that have a packed object.
+--limit N uploads only N packed objects and changes no manifest: a canary to try the CDN with (the objects are
+unused until a manifest names them). Disks need `hashes` already (a normal run of this script did that). Run it again
+and it changes nothing.
 
 The manifest is therefore the last thing that is published: copy it to the server after the pieces are there
 (docker/deploy.sh does), and the switch from the server's own pieces to the bucket is atomic.
@@ -157,9 +170,11 @@ class Bucket:
             else:
                 return found
 
-    def put(self, key, body, content_type=CONTENT_TYPE):
-        status, data = self.call("PUT", key, body=body, headers={"content-type": content_type,
-                                                                  "cache-control": CACHE_CONTROL})
+    def put(self, key, body, content_type=CONTENT_TYPE, encoding=None):
+        headers = {"content-type": content_type, "cache-control": CACHE_CONTROL}
+        if encoding:
+            headers["content-encoding"] = encoding
+        status, data = self.call("PUT", key, body=body, headers=headers)
         if status >= 300:
             raise RuntimeError("PUT %s: %d %s" % (key, status, data[:200]))
 
@@ -198,6 +213,22 @@ def boot_list(boot_dir, name, manifest, hashes, key="boot", suffix=""):
             seen.add(i)
             out.append(i)
     return out
+
+
+# The lists a manifest can carry: key, file suffix in boot_dir. boot / warm: tools/boot-list.py, tests/wasmdyn/warm-list.py; panel / after (the
+# boot set: what the boot reads before the panel, what the first program reads after it; tools/www/disk-worker.js "The boot set"):
+# tests/wasmdyn/bootset.sh.
+LISTS = (("boot", ""), ("warm", "-warm"), ("panel", "-panel"), ("after", "-after"))
+
+
+def all_lists(boot_dir, name, manifest, hashes):
+    """{key: list} of the lists boot_dir has for disk `name` (carried over by hash if the disk is not the list's)."""
+    found = {}
+    for key, suffix in LISTS:
+        lst = boot_list(boot_dir, name, manifest, hashes, key, suffix)
+        if lst is not None:
+            found[key] = lst
+    return found
 
 
 def write_manifest(path, m):
@@ -262,6 +293,78 @@ def publish_dl(a, bucket):
     return 0
 
 
+def publish_pack(a, bucket, base):
+    """--pack: PACKDIR/<sha256>.br.bin to the bucket as PREFIX/<sha256>.br.bin (Content-Encoding br), then `enc` and
+    `packed` into the manifests (see the top)."""
+    prefix = urllib.parse.urlsplit(base).path.lstrip("/")
+    root = os.path.join(a.dist, "disk")
+    names = a.disk or sorted(d for d in os.listdir(root) if os.path.exists(os.path.join(root, d, "manifest.json")))
+    with open(os.path.join(a.pack, "packed.json")) as f:
+        table = json.load(f)
+    disks = {}
+    objects = {}     # key -> (path, size)
+    for name in names:
+        with open(os.path.join(root, name, "manifest.json")) as f:
+            m = json.load(f)
+        if not m.get("hashes"):
+            print("r2-publish: %s: the manifest has no hashes: publish the whole pieces first" % name, file=sys.stderr)
+            return 1
+        has = []
+        for h in m["hashes"]:
+            file = os.path.join(a.pack, h + ".br.bin")
+            ok = bool(h) and table.get(h, 0) > 0 and os.path.exists(file)
+            if ok and os.path.getsize(file) != table[h]:
+                print("r2-publish: %s is not the size packed.json says" % file, file=sys.stderr)
+                return 1
+            if ok:
+                objects[prefix + h + ".br.bin"] = (file, os.path.getsize(file))
+            has.append(ok)
+        disks[name] = (m, has)
+    print("r2-publish: pack: %d packed objects (%.1f MiB) for %d disks" % (
+        len(objects), sum(s for _, s in objects.values()) / 1048576, len(names)))
+    have = bucket.list(prefix)
+    wrong = [k for k, (_, s) in objects.items() if k in have and have[k] != s]
+    if wrong:
+        print("r2-publish: %d packed objects exist with another size (e.g. %s): refusing" % (len(wrong), wrong[0]), file=sys.stderr)
+        return 1
+    missing = [k for k in objects if k not in have]
+    print("r2-publish: pack: %d in the bucket already, %d to upload (%.1f MiB)" % (
+        len(objects) - len(missing), len(missing), sum(objects[k][1] for k in missing) / 1048576))
+    if a.limit:
+        missing = missing[:a.limit]
+        print("r2-publish: pack: --limit: only %d are uploaded and no manifest is changed" % len(missing))
+    if a.dry_run:
+        return 0
+    t0 = time.time()
+
+    def up(key):
+        with open(objects[key][0], "rb") as f:
+            bucket.put(key, f.read(), encoding="br")
+
+    with concurrent.futures.ThreadPoolExecutor(max(1, a.jobs)) as ex:
+        for f in [ex.submit(up, k) for k in missing]:
+            f.result()
+    print("r2-publish: pack: uploaded %d (%.0fs)" % (len(missing), time.time() - t0))
+    if a.limit:
+        for k in missing:
+            print("r2-publish: canary object %s" % (base + k[len(prefix):]))
+        return 0
+    have = bucket.list(prefix)
+    bad = [k for k, (_, s) in objects.items() if have.get(k) != s]
+    if bad:
+        print("r2-publish: %d packed objects are missing or the wrong size after the upload (e.g. %s): manifests not written" % (
+            len(bad), bad[0]), file=sys.stderr)
+        return 1
+    for name, (m, has) in disks.items():
+        bits = "".join("%x" % sum((1 << (3 - j)) if (i + j < len(has) and has[i + j]) else 0 for j in range(4))
+                       for i in range(0, len(has), 4))
+        new = dict(m, enc="br", packed=bits)
+        if new != m:
+            write_manifest(os.path.join(root, name, "manifest.json"), new)
+        print("r2-publish: %s/manifest.json: enc br, %d of %d pieces packed" % (name, sum(has), sum(1 for h in m["hashes"] if h)))
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("dist")
@@ -278,6 +381,8 @@ def main():
                    help="only the shared libraries of ?dl=1: DIST/www/dl/*.wasm to the bucket, then libs.json (see the top)")
     p.add_argument("--dl-base", default=os.environ.get("RV_DL_BASE", DL_BASE),
                    help="where the page will fetch the libraries from (%s)" % DL_BASE)
+    p.add_argument("--pack", metavar="PACKDIR", help="upload the brotli-packed pieces of tools/pack-pieces.js and name them in the manifests (see the top)")
+    p.add_argument("--limit", type=int, default=0, help="with --pack: upload only this many objects and change no manifest (a canary)")
     a = p.parse_args()
 
     if a.boot_only:
@@ -288,20 +393,15 @@ def main():
                 m = json.load(f)
             if not m.get("hashes"):
                 continue
-            boot = boot_list(a.boot_dir, name, m, m["hashes"])
-            warm = boot_list(a.boot_dir, name, m, m["hashes"], "warm", "-warm")
-            if (boot is None or m.get("boot") == boot) and (warm is None or m.get("warm") == warm):
-                print("r2-publish: %s/manifest.json: boot list %s" % (name, "already is" if boot else "none") +
-                      (" (%d pieces)" % len(boot) if boot else "") + ("; warm list already is (%d pieces)" % len(warm) if warm else ""))
+            found = all_lists(a.boot_dir, name, m, m["hashes"])
+            sizes = ", ".join("%s %d" % (k, len(v)) for k, v in found.items()) or "no lists"
+            if all(m.get(k) == v for k, v in found.items()):
+                print("r2-publish: %s/manifest.json: lists already are (%s)" % (name, sizes))
                 continue
             new = dict(m)
-            if boot is not None:
-                new["boot"] = boot
-            if warm is not None:
-                new["warm"] = warm
+            new.update(found)
             write_manifest(path, new)
-            print("r2-publish: %s/manifest.json now has a boot list of %d pieces%s" % (
-                name, len(boot or []), " and a warm list of %d" % len(warm) if warm else ""))
+            print("r2-publish: %s/manifest.json now has lists: %s" % (name, sizes))
         return 0
 
     env = {k: os.environ.get(k, "") for k in ("R2_ENDPOINT", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")}
@@ -315,6 +415,8 @@ def main():
     bucket = Bucket(env["R2_ENDPOINT"], env["R2_BUCKET"], env["R2_ACCESS_KEY_ID"], env["R2_SECRET_ACCESS_KEY"])
     if a.dl:
         return publish_dl(a, bucket)
+    if a.pack:
+        return publish_pack(a, bucket, base)
 
     root = os.path.join(a.dist, "disk")
     names = a.disk or sorted(d for d in os.listdir(root) if os.path.exists(os.path.join(root, d, "manifest.json")))
@@ -394,14 +496,10 @@ def main():
     # 3. the manifests, last
     for name, (m, hashes) in disks.items():
         m = dict(m, base=base, hashes=hashes)
-        boot = boot_list(a.boot_dir, name, m, hashes)
-        if boot:
-            m["boot"] = boot
-        warm = boot_list(a.boot_dir, name, m, hashes, "warm", "-warm")
-        if warm:
-            m["warm"] = warm
+        found = {k: v for k, v in all_lists(a.boot_dir, name, m, hashes).items() if v}
+        m.update(found)
         write_manifest(os.path.join(root, name, "manifest.json"), m)
-        print("r2-publish: %s/manifest.json now says base %s%s" % (name, base, " and a boot list of %d pieces" % len(boot) if boot else ""))
+        print("r2-publish: %s/manifest.json now says base %s%s" % (name, base, " and lists: " + ", ".join("%s %d" % (k, len(v)) for k, v in found.items()) if found else ""))
     return 0
 
 

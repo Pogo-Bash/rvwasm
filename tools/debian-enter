@@ -24,40 +24,12 @@ if [ ! -e $D/proc/self ]; then
 	mount -t sysfs none $D/sys
 	# In memory, also when the system is on a disk: what is here does not
 	# outlive the machine.
-	mount -t tmpfs none $D/dev
+	# /dev: the machine's own (its nodes come with the boot image: tools/initramfs-init, cpio-devnodes), bound here; the
+	# pseudo-terminals' mount is bound with it
+	mount -o bind /dev $D/dev
+	mount -t devpts none $D/dev/pts 2> /dev/null
 	mount -t tmpfs none $D/run
 	mount -t tmpfs -o mode=1777 none $D/tmp
-	while read -r name major minor; do
-		mknod -m 666 $D/dev/$name c $major $minor
-	done <<-END
-		null 1 3
-		zero 1 5
-		full 1 7
-		random 1 8
-		urandom 1 9
-		tty 5 0
-		ptmx 5 2
-		fb0 29 0
-		tty0 4 0
-		tty1 4 1
-		tty2 4 2
-		tty3 4 3
-		tty4 4 4
-		tty5 4 5
-		tty6 4 6
-		tty7 4 7
-		tty8 4 8
-	END
-	mkdir -p $D/dev/input $D/dev/pts $D/dev/shm
-	mknod -m 660 $D/dev/input/event0 c 13 64
-	mknod -m 660 $D/dev/input/event1 c 13 65
-	mknod -m 660 $D/dev/input/event2 c 13 66	# the host's doorbell (wasm_input.c, wlserver/seat.js)
-	mount -t devpts none $D/dev/pts
-	# The sound card, as /init made it.
-	if [ -d /dev/snd ]; then
-		mkdir -p $D/dev/snd
-		cp -a /dev/snd/. $D/dev/snd/
-	fi
 	cp /etc/resolv.conf $D/etc/resolv.conf 2> /dev/null
 	# hostnode (hostnode/ in the source tree), which is on the machine's first file system, where Debian
 	# finds it: /run/hostnode/hostnode runs a Node.js program on the browser's JavaScript engine.
@@ -88,10 +60,6 @@ if [ ! -e $D/proc/self ]; then
 		mkdir -p $D/run/hostopen
 		mount -o bind /usr/lib/hostopen $D/run/hostopen
 	fi
-	ln -s /proc/self/fd $D/dev/fd
-	ln -s /proc/self/fd/0 $D/dev/stdin
-	ln -s /proc/self/fd/1 $D/dev/stdout
-	ln -s /proc/self/fd/2 $D/dev/stderr
 fi
 
 # The native perl (branch nativeperl, docs/native-perl.md): a static wasm perl 5.40.1 with the XS modules debconf and dpkg need built

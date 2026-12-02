@@ -460,6 +460,7 @@ void rv_thread_first(struct rv_cpu *cpu, struct rv_proc *proc);
 void rv_lock(struct rv_cpu *cpu);
 void rv_stack_init(uintptr_t low, uintptr_t top);
 void rv_stack_note(const char *where);
+void rv_stack_note_call(void);
 void rv_stack_report(void);
 void rv_lock_other(struct rv_cpu *cpu, pthread_mutex_t *lock);
 void rv_unlock(struct rv_cpu *cpu);

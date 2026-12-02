@@ -309,11 +309,30 @@ void rv_safepoint(struct rv_cpu *cpu)
  * longer that word, or a frame is in them, the process says so and ends at
  * once rather than go on writing over others. RV_STACK=1: every thread says
  * how deep its stack went, when it ends.
+ *
+ * A system call is the one of those places that programs come to a million
+ * times a second, and 512 words read at each of them were more than half of
+ * what a system call cost here beyond the kernel's own work (0.35 of 0.56
+ * microseconds, measured: Board/speed/jit-flatmem.md). So a system call looks
+ * at 18 of the words (rv_stack_note_call()): the two highest, which a frame
+ * that goes too deep a step at a time reaches first, and one every 256 bytes
+ * down from there, which anything written over 256 bytes or more of the guard
+ * reaches; and at all of them at every 256th system call of the thread. The
+ * other places still look at all of them every time. What that gives up: a
+ * frame that went past the two highest words without writing them and wrote
+ * fewer than 256 bytes in a row inside the guard is noticed at the thread's
+ * next translation, signal or 256th system call, not at its next system call.
+ * (What it wrote below the guard was never noticed by anything.)
  */
 #define STACK_GUARD	4096
 #define STACK_WORD	0x6b636174735f7672ULL	/* "rv_stack" */
+#define STACK_STEP	256	/* bytes between the words a system call looks at */
+#define STACK_ALL_EVERY	256	/* system calls of a thread between looks at every word */
 static __thread uintptr_t stack_low, stack_top, stack_deepest;
+static __thread uint32_t stack_calls;
 static int stack_say = -1;
+/* RV_STACK_TEST=OFFSET:LENGTH, for tests/speed-jit/suite.sh: at a thread's 256th system call that many bytes of its guard are written over. */
+static unsigned stack_test_at, stack_test_len;
 
 void rv_stack_init(uintptr_t low, uintptr_t top)
 {
@@ -322,8 +341,35 @@ void rv_stack_init(uintptr_t low, uintptr_t top)
 	stack_deepest = (uintptr_t)__builtin_frame_address(0);
 	for (uintptr_t at = low; at < low + STACK_GUARD; at += 8)
 		*(volatile uint64_t *)at = STACK_WORD;
-	if (stack_say < 0)
+	if (stack_say < 0) {
+		const char *test = getenv("RV_STACK_TEST");
+
 		stack_say = getenv("RV_STACK") && atoi(getenv("RV_STACK"));
+		if (test && strchr(test, ':')) {
+			unsigned at = (unsigned)atoi(test), len = (unsigned)atoi(strchr(test, ':') + 1);
+
+			if (at < STACK_GUARD && len <= STACK_GUARD - at) {
+				stack_test_at = at;
+				stack_test_len = len;
+			}
+		}
+	}
+}
+
+static void stack_ran_out(const char *where, uintptr_t sp)
+{
+	char line[200];
+	int n = snprintf(line, sizeof(line), "rv: the emulator's stack ran out (%s, %lu bytes deep of %lu)\n", where,
+			 (unsigned long)(stack_top - sp), (unsigned long)(stack_top - stack_low));
+
+	if (n > 0)
+		(void)!write(2, line, (size_t)n);
+	if (stack_test_len) {
+		n = snprintf(line, sizeof(line), "rv: stack test: noticed at system call %u of the thread\n", stack_calls);
+		if (n > 0)
+			(void)!write(2, line, (size_t)n);
+	}
+	abort();
 }
 
 void rv_stack_note(const char *where)
@@ -337,15 +383,32 @@ void rv_stack_note(const char *where)
 		stack_deepest = sp;
 	for (uintptr_t at = stack_low; at < stack_low + STACK_GUARD; at += 8)
 		broken |= *(volatile uint64_t *)at != STACK_WORD;
-	if (broken || sp < stack_low + STACK_GUARD) {
-		char line[160];
-		int n = snprintf(line, sizeof(line), "rv: the emulator's stack ran out (%s, %lu bytes deep of %lu)\n", where,
-				 (unsigned long)(stack_top - sp), (unsigned long)(stack_top - stack_low));
+	if (broken || sp < stack_low + STACK_GUARD)
+		stack_ran_out(where, sp);
+}
 
-		if (n > 0)
-			(void)!write(2, line, (size_t)n);
-		abort();
+/* The same at a system call: see above for which words, and why not all. */
+void rv_stack_note_call(void)
+{
+	uintptr_t sp = (uintptr_t)__builtin_frame_address(0);
+	const volatile uint64_t *guard = (const volatile uint64_t *)stack_low;
+	uint64_t broken;
+
+	if (!stack_top)
+		return;
+	if (__builtin_expect((++stack_calls & (STACK_ALL_EVERY - 1)) == 0, 0)) {
+		rv_stack_note("a system call");
+		if (__builtin_expect(stack_test_len != 0, 0) && stack_calls == STACK_ALL_EVERY)
+			memset((void *)(stack_low + stack_test_at), 0x5a, stack_test_len);
+		return;
 	}
+	if (sp < stack_deepest)
+		stack_deepest = sp;
+	broken = (guard[STACK_GUARD / 8 - 1] ^ STACK_WORD) | (guard[STACK_GUARD / 8 - 2] ^ STACK_WORD);
+	for (unsigned at = 0; at < STACK_GUARD / 8; at += STACK_STEP / 8)
+		broken |= guard[at] ^ STACK_WORD;
+	if (__builtin_expect(broken != 0 || sp < stack_low + STACK_GUARD, 0))
+		stack_ran_out("a system call", sp);
 }
 
 void rv_stack_report(void)

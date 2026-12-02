@@ -1,0 +1,55 @@
+S 512 sysloop getppid 300000 287428000 958.0
+S 512 sysloop read 300000 300200000 1000.6
+S 512 sysloop none 300000 2001000 6.6
+S 8 sysloop getppid 300000 171390000 571.3
+S 8 sysloop read 300000 192509000 641.6
+S 8 sysloop none 300000 1736000 5.7
+S 0 sysloop getppid 300000 172693000 575.6
+S 0 sysloop read 300000 194575000 648.5
+S 0 sysloop none 300000 1890000 6.3
+S native sysloop getppid 300000 106609000 355.3
+S interp512 sysloop getppid 300000 330429000 1101.4
+S interp0 sysloop getppid 300000 221007000 736.6
+S 512 sysloop getppid 300000 276859000 922.8
+S 512 sysloop read 300000 297580000 991.9
+S 512 sysloop none 300000 1845000 6.1
+S 8 sysloop getppid 300000 169051000 563.5
+S 8 sysloop read 300000 195559000 651.8
+S 8 sysloop none 300000 1756000 5.8
+S 0 sysloop getppid 300000 169018000 563.3
+S 0 sysloop read 300000 189153000 630.5
+S 0 sysloop none 300000 1781000 5.9
+S native sysloop getppid 300000 105139000 350.4
+S interp512 sysloop getppid 300000 327223000 1090.7
+S interp0 sysloop getppid 300000 224990000 749.9
+S 512 sysloop getppid 300000 275719000 919.0
+S 512 sysloop read 300000 298207000 994.0
+S 512 sysloop none 300000 1860000 6.2
+S 8 sysloop getppid 300000 171985000 573.2
+S 8 sysloop read 300000 189075000 630.2
+S 8 sysloop none 300000 2045000 6.8
+S 0 sysloop getppid 300000 168584000 561.9
+S 0 sysloop read 300000 190441000 634.8
+S 0 sysloop none 300000 1720000 5.7
+S native sysloop getppid 300000 105249000 350.8
+S interp512 sysloop getppid 300000 329077000 1096.9
+S interp0 sysloop getppid 300000 219779000 732.5
+T find-scan512 90
+T lslR-scan872 210
+T dd-scan883 160
+T find-scan0 80
+T lslR-scan924 210
+T dd-scan933 120
+T find-scan512 80
+T lslR-scan970 210
+T dd-scan980 160
+T find-scan0 80
+T lslR-scan1021 200
+T dd-scan1031 120
+T find-scan512 80
+T lslR-scan1067 210
+T dd-scan1076 150
+T find-scan0 80
+T lslR-scan1116 200
+T dd-scan1126 120
+== scan done

@@ -1,0 +1,32 @@
+T ls 1770
+T find 920
+T ls-min2 1660
+T find-min2 870
+T ls-nojit 1170
+T find-nojit 1070
+T sort 190
+T lua 590
+T coremark 310
+T ls 1700
+T find 940
+T ls-min2 1680
+T find-min2 910
+T ls-nojit 1230
+T find-nojit 1070
+T sort 180
+T lua 610
+T coremark 310
+T ls 1790
+T find 950
+T ls-min2 1670
+T find-min2 890
+T ls-nojit 1210
+T find-nojit 1080
+T sort 190
+T lua 600
+T coremark 320
+V ls rv: jit: of 52 ms since this thread's translator began, 4 ms went into making regions and 13 ms into the host compiling them (and 7.8 ms into making 28 batches of them)
+V ls rv: jit: 28 batches made of 33 regions, 0 failed
+V ls-min2 rv: jit: of 52 ms since this thread's translator began, 4 ms went into making regions and 22 ms into the host compiling them (and 1.4 ms into making 8 batches of them)
+V ls-min2 rv: jit: 8 batches made of 16 regions, 0 failed
+== ab done
