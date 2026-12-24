@@ -1,0 +1,23 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -155,7 +155,9 @@
+     # https://bugreports.qt.io/browse/QTBUG-114706
+     add_library(Qt::Core ALIAS Qt6::Core)
+     add_library(Qt::Gui ALIAS Qt6::Gui)
+-    add_library(Qt::OpenGL ALIAS Qt6::OpenGL)
++    if(TARGET Qt6::OpenGL) # nqshared: no OpenGL here
++        add_library(Qt::OpenGL ALIAS Qt6::OpenGL)
++    endif()
+     add_library(Qt::Network ALIAS Qt6::Network)
+     if(Qt6_VERSION_MINOR GREATER 6)
+         add_library(Qt::PlatformModuleInternal ALIAS Qt6::PlatformModuleInternal)
+@@ -206,7 +208,8 @@
+     # only use ICONDIR and DATADIR which both do not depend on the version
+     include(KDEInstallDirs)
+     add_subdirectory(colors)
+-    add_subdirectory(cursors)
++    # nqshared: no xcursorgen here
++    # add_subdirectory(cursors)
+ endfunction()
+ 
+ build_colors_and_cursors()

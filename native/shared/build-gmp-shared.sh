@@ -3,7 +3,7 @@
 # end up inside the kcalc program). Autotools, cross, nothing is run; GMP without assembly (generic C, 64-bit limbs).
 set -e
 . "$(dirname "$0")/env.sh"
-export NQ_LAUNCHER=ccache
+export NQ_LAUNCHER=${NQ_LAUNCHER-ccache}   # (in-container.sh: none)
 SRC=$NQ/src-shared; mkdir -p $SRC/dl
 build() { # name host url extra-configure-args...
 	n=$1 h=$2 u=$3; shift 3

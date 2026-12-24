@@ -8,7 +8,7 @@
 # (The source tarball has prebuilt data only, so ICU_DATA_FILTER_FILE does nothing; icupkg removes items instead.)
 set -e
 . "$(dirname "$0")/env.sh"
-export NQ_LAUNCHER=ccache
+export NQ_LAUNCHER=${NQ_LAUNCHER-ccache}   # (in-container.sh: none)
 SRC=$NQ/src-shared; mkdir -p $SRC/dl
 u=https://github.com/unicode-org/icu/releases/download/release-76-1/icu4c-76_1-src.tgz
 [ -s $SRC/dl/icu4c-76_1-src.tgz ] || curl -sfL -o $SRC/dl/icu4c-76_1-src.tgz $u

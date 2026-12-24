@@ -1,0 +1,94 @@
+
+--- a/src/plasma/private/contrasteffectwatcher.cpp
++++ b/src/plasma/private/contrasteffectwatcher.cpp
+@@ -133,6 +133,9 @@
+         return m_contrastManager->isActive();
+     }
+ 
++#if !HAVE_X11 // nativeqt: the X11 half only where X11 is
++    return false;
++#else
+     if (m_property == XCB_ATOM_NONE || !m_x11Interface) {
+         return false;
+     }
+@@ -149,6 +152,14 @@
+         }
+     }
+     return false;
++#endif
+ }
+ 
+ } // namespace Plasma
++
++#if !HAVE_X11 // nqshared: no X11 events to filter
++bool Plasma::ContrastEffectWatcher::nativeEventFilter(const QByteArray &, void *, qintptr *)
++{
++    return false;
++}
++#endif
+
+--- a/src/plasma/private/contrasteffectwatcher_p.h
++++ b/src/plasma/private/contrasteffectwatcher_p.h
+@@ -12,10 +12,12 @@
+ 
+ #include <QAbstractNativeEventFilter>
+ 
+-#include <xcb/xcb.h>
+-
+ #include <config-plasma.h>
+ 
++#if HAVE_X11 // nativeqt: xcb only where X11 is (it was included unconditionally)
++#include <xcb/xcb.h>
++#endif
++
+ namespace Plasma
+ {
+ class ContrastManager;
+@@ -30,9 +32,7 @@
+     bool isEffectActive() const;
+ 
+ protected:
+-#if HAVE_X11
+     bool nativeEventFilter(const QByteArray &eventType, void *message, qintptr *) override;
+-#endif
+ 
+ Q_SIGNALS:
+     void effectChanged(bool on);
+
+--- a/src/plasma/private/theme_p.cpp
++++ b/src/plasma/private/theme_p.cpp
+@@ -18,7 +18,6 @@
+ #include <KSharedConfig>
+ #include <KWindowEffects>
+ #include <KWindowSystem>
+-#include <KX11Extras>
+ 
+ #include "libplasma-theme-global.h"
+ 
+@@ -106,7 +105,7 @@
+     , apiRevision(0)
+ {
+     if (KWindowSystem::isPlatformX11()) {
+-        compositingActive = KX11Extras::self()->compositingActive();
++        compositingActive = true;
+     }
+ 
+     ThemeConfig config;
+@@ -151,7 +150,7 @@
+     });
+ 
+     if (KWindowSystem::isPlatformX11()) {
+-        connect(KX11Extras::self(), &KX11Extras::compositingChanged, selectorsUpdateTimer, qOverload<>(&QTimer::start));
++        // nqshared: no KX11Extras (X11 only): compositing is always on
+     }
+     updateKSvgSelectors(NoCache);
+ }
+@@ -221,7 +220,7 @@
+ {
+ #if HAVE_X11
+     if (KWindowSystem::isPlatformX11()) {
+-        compositingActive = KX11Extras::compositingActive();
++        compositingActive = true;
+     } else {
+         compositingActive = true;
+     }

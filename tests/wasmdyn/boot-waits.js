@@ -7,7 +7,7 @@
 //   births.jsonl   every Worker as DevTools saw it start (unpaused: waitForDebuggerOnStart is false), with its title and page time
 //   pagelog.txt    linuxLog lines with the page time each was first seen (polled every 100 ms)
 //   guest-*.txt    what the guest says afterwards: marks (file mtimes), logs, dmesg (printk.time=1 in ?kargs), /proc starttimes
-// Options: --url URL --profile DIR --out DIR [--ready-timeout S] [--no-births] [--extra 'shell command run in the guest at the end']
+// Options: --url URL --profile DIR --out DIR [--ready-timeout S] [--no-births] [--dump-timeout S (420: how long the guest may take to answer afterwards)] [--extra 'shell command run in the guest at the end'] [--no-panel (none is expected: after --ready-timeout only --extra is run)] [--brief (after the panel only --extra)]
 //   with-browser.sh WHO node tests/wasmdyn/boot-waits.js --url 'http://127.0.0.1:8140/desktop?kargs=printk.time%3D1' --profile P --out OUT
 "use strict";
 const { spawn } = require("child_process");
@@ -23,13 +23,13 @@ fs.mkdirSync(out, { recursive: true });
 fs.rmSync(path.join(profile, "Default", "Sessions"), { recursive: true, force: true });
 const CHROME = process.env.CHROME || path.join(os.homedir(), "dev/rvwasm/tools/chrome/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const flags = ["--headless=new", "--user-data-dir=" + profile, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--window-size=1100,1500",
+const flags = ["--headless=new", "--mute-audio", "--user-data-dir=" + profile, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--window-size=1100,1500",
   "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"];
 const chrome = spawn(CHROME, [...flags, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
 const address = new Promise((resolve, reject) => { let err = ""; chrome.stderr.on("data", (d) => { err += d; const m = err.match(/DevTools listening on (ws:\/\/\S+)/); if (m) resolve(m[1]); }); chrome.on("exit", () => reject(new Error("Chrome exited: " + err))); });
 const say = (s) => console.error(s);
 // (a machine whose console stops answering, or a browser that does not close, must not hold the browser slot for ever)
-setTimeout(() => { say("watchdog: giving up"); try { chrome.kill("SIGKILL"); } catch (e) {} process.exit(3); }, (readyTimeout + 420) * 1000).unref();
+setTimeout(() => { say("watchdog: giving up"); try { chrome.kill("SIGKILL"); } catch (e) {} process.exit(3); }, (readyTimeout + Number(opt("dump-timeout", 420))) * 1000).unref();
 (async () => {
   const ws = new WebSocket(await address);
   const waiting = new Map(); let next = 1;
@@ -74,7 +74,11 @@ setTimeout(() => { say("watchdog: giving up"); try { chrome.kill("SIGKILL"); } c
     if (!r) { say("guest " + label + ": no answer"); return null; }
     const o = JSON.parse(r); fs.writeFileSync(path.join(out, "guest-" + label + ".txt"), o.out); return o;
   };
-  if (panel !== null) {
+  if (args.includes("--brief") && panel !== null) {   // (for a series: only when things happened, which --extra asks for)
+    if (extra) await run("extra", extra, 20000);
+  } else if (args.includes("--no-panel")) {   // (a machine that is to stay at its prompt: ?autostart=0; what it says to --extra is the result)
+    if (extra) await run("extra", extra, 60000);
+  } else if (panel !== null) {
     const c0 = await evaluate("performance.now()");
     const cal = await run("calib", "cat /proc/uptime", 8000);
     const c1 = await evaluate("performance.now()");

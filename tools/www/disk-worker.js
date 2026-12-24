@@ -104,6 +104,9 @@ const HEADING = 64;
 // ADDRESS_HIGH 0, which is right for the memory it makes.)
 const LOCK = 0, REQUEST = 1, DONE = 2, OP = 3, SECTOR_LOW = 4, SECTOR_HIGH = 5, ADDRESS = 6, COUNT = 7, RESULT = 8,
       SECTORS_LOW = 9, SECTORS_HIGH = 10, ADDRESS_HIGH = 11;
+// Two more words, which only the page looks at (dev.html's start screen): how many pieces the start of the machine reads from this disk (the
+// manifest's boot set; 0 while not known, or where there is none), and how many of them are here.
+const BOOT_PIECES = 12, BOOT_HERE = 13;
 const OP_READ = 0, OP_WRITE = 1, OP_FLUSH = 2;
 const EIO = 5;
 
@@ -372,6 +375,7 @@ const fetcher_main = () => {
     }
   };
 
+  const boot_set = new Set();    // the pieces of the boot set that this fetcher was asked for and has not brought yet (BOOT_HERE)
   let packed_failed = 0;         // packed requests in a row that failed (the disk worker counts its own)
   /// One request for a piece's object: the bytes if they are the piece (and are copied into the slot), else what went wrong.
   const request = async (url, expected, slot, signal, hash) => {
@@ -442,6 +446,9 @@ const fetcher_main = () => {
       if (Atomics.compareExchange(up.state, piece, ST_FLYING, ST_READY) == ST_FLYING) {
         Atomics.notify(up.state, piece);
         Atomics.notify(up.control, REQUEST);      // (the disk worker looks at what is ready when it wakes)
+        if (boot_set.delete(piece)) {
+          Atomics.add(up.control, BOOT_HERE, 1);
+        }
       } else {
         Atomics.store(up.slot_piece, slot, 0);    // (the disk worker did not wait for it and has its own)
       }
@@ -502,6 +509,9 @@ const fetcher_main = () => {
         for (const piece of message.pieces) {
           queues[message.kind].push(piece);
           kinds.set(piece, message.kind);
+          if (message.kind == KIND_BOOT) {
+            boot_set.add(piece);
+          }
         }
       } else if (message.op == "promote") {
         // (a piece that is queued for a lesser kind: it is also in the queue of this one, and the first to be
@@ -952,6 +962,9 @@ const bring = (piece) => {
       how = "demand";
       keep_piece(piece, fetch_piece(piece));
       Atomics.store(mine.state, piece, ST_HAVE);
+      if (mine.boot && mine.boot.delete(piece)) {
+        Atomics.add(control, BOOT_HERE, 1);   // (the fetcher counts those it brought, and this is not one of them)
+      }
       return;
     } catch (error) {
       Atomics.store(mine.state, piece, ST_FAILED);
@@ -1115,6 +1128,9 @@ const start_pool_now = async (boot, held) => {
   pool.promoted = new Set();
   if (boot) {
     const list = boot.filter((piece) => Number.isInteger(piece) && piece >= 0 && piece < pieces);
+    pool.boot = new Set(list.filter((piece) => Atomics.load(pool.state, piece) != ST_HAVE));
+    Atomics.store(control, BOOT_HERE, list.length - pool.boot.size);
+    Atomics.store(control, BOOT_PIECES, list.length);
     const new_ones = enqueue(list, KIND_BOOT);
     log("fetching ahead, " + limit + " at a time: " + new_ones + " of the " + list.length + " pieces of " + (held && held.length ? "the panel list" : "a boot") + " are not here yet");
   }

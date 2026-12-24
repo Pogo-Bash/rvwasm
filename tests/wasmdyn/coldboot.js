@@ -77,7 +77,7 @@ const PROGRAMS = {
   kcalc: { search: "kcalc", id: "kcalc", menu: ["Utilities", 3] },
 };
 const throttle = args.includes("--keep-throttling");   // (only the hidden-tab run lets the browser throttle)
-const flags = ["--headless=new", "--user-data-dir=" + profile, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--window-size=" + opt("window", "1100x1500").replace("x", ",")];
+const flags = ["--headless=new", "--mute-audio", "--user-data-dir=" + profile, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--window-size=" + opt("window", "1100x1500").replace("x", ",")];
 if (!hideAfter && !throttle) flags.push("--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows");
 const chrome = spawn(CHROME, [...flags, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
 const address = new Promise((resolve, reject) => { let err = ""; chrome.stderr.on("data", (d) => { err += d; const m = err.match(/DevTools listening on (ws:\/\/\S+)/); if (m) resolve(m[1]); }); chrome.on("exit", () => reject(new Error("Chrome exited: " + err))); });

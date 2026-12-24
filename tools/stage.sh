@@ -95,6 +95,8 @@ cp -r "$S/tests/hostnode/." "$H/tests/"
 mkdir -p "$W/stage/usr/lib/wlserver"
 cp -r "$S/wlserver/." "$W/stage/usr/lib/wlserver/"
 cp "$S/tools/x/desktop" "$W/stage/usr/lib/wlserver/desktop"	# (debian-enter puts it over the disk's own)
+cp "$S/tools/x/rv-do" "$S/tools/x/nqs-copy" "$W/stage/usr/lib/wlserver/"	# (what /init and the desktop script do in one process instead of many)
+cp "$S/docker/boot/menu-cache" "$S/docker/boot/menu-cache.from" "$W/stage/usr/lib/wlserver/"	# (tools/menu-cache.py)
 chmod 755 "$W/stage/usr/lib/wlserver/desktop"
 cp -r "$S/tools/x/xdg" "$W/stage/usr/lib/wlserver/xdg"	# (the desktop's defaults, until the disk has them)
 # The GPU server (gpu/server/): JavaScript that hostnode runs, where Debian finds it as /run/rvgpu

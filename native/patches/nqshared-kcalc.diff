@@ -1,0 +1,15 @@
+--- a/CMakeLists.txt	2026-10-12 21:09:29.174657283 -0500
++++ b/CMakeLists.txt	2026-10-12 21:09:29.187675874 -0500
+@@ -152,9 +152,10 @@
+ install( FILES org.kde.kcalc.appdata.xml   DESTINATION ${KDE_INSTALL_METAINFODIR})
+ install( FILES kcalc.kcfg  DESTINATION ${KDE_INSTALL_KCFGDIR})
+ install( FILES kcalcrc.upd  DESTINATION ${KDE_INSTALL_DATADIR}/kconf_update)
+-install( DIRECTORY DESTINATION "${KDE_INSTALL_FULL_DATAROOTDIR}/kglobalaccel" )
++# nqshared: relative, so that CMAKE_STAGING_PREFIX applies
++install( DIRECTORY DESTINATION "${KDE_INSTALL_DATAROOTDIR}/kglobalaccel" )
+ install(
+-    CODE "execute_process(COMMAND \"${CMAKE_COMMAND}\" -E create_symlink \"${KDE_INSTALL_FULL_APPDIR}/org.kde.kcalc.desktop\" \"\$ENV{DESTDIR}${KDE_INSTALL_FULL_DATAROOTDIR}/kglobalaccel/org.kde.kcalc.desktop\")"
++    CODE "execute_process(COMMAND \"${CMAKE_COMMAND}\" -E create_symlink \"${KDE_INSTALL_FULL_APPDIR}/org.kde.kcalc.desktop\" \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${KDE_INSTALL_DATAROOTDIR}/kglobalaccel/org.kde.kcalc.desktop\")"
+ )
+ 
+ if(BUILD_TESTING)

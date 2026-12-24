@@ -7,7 +7,7 @@
 # Optimisation: NQ_KDE_OPT (default -O1 for development builds; -O2 for the ones we measure).
 set -e
 . "$(dirname "$0")/env.sh"
-export NQ_LAUNCHER=ccache
+export NQ_LAUNCHER=${NQ_LAUNCHER-ccache}   # (in-container.sh: none)
 host=0
 [ "$1" = -host ] && { host=1; shift; }
 opt=${NQ_KDE_OPT:--O1}

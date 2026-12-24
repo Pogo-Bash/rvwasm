@@ -1,0 +1,26 @@
+--- a/lib/CMakeLists.txt
++++ b/lib/CMakeLists.txt
+@@ -299,7 +299,10 @@
+     Phonon::phonon4qt6
+     )
+ if (QT_MAJOR_VERSION STREQUAL "6")
+-    target_link_libraries(gwenviewlib Qt6::OpenGLWidgets KF6::IconWidgets)
++    if(TARGET Qt6::OpenGLWidgets)
++        target_link_libraries(gwenviewlib Qt6::OpenGLWidgets)
++    endif()
++    target_link_libraries(gwenviewlib KF6::IconWidgets)
+ endif()
+ 
+ 
+--- a/lib/documentview/documentviewcontainer.cpp
++++ b/lib/documentview/documentviewcontainer.cpp
+@@ -31,7 +31,9 @@
+ 
+ // Qt
+ #include <QGraphicsScene>
++#ifndef QT_NO_OPENGL // nqshared: no OpenGL here
+ #include <QOpenGLWidget>
++#endif
+ #include <QPropertyAnimation>
+ #include <QTimer>
+ #include <QtMath>

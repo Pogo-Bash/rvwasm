@@ -1,0 +1,11 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -549,7 +549,7 @@
+   file(REMOVE ${CMAKE_CURRENT_BINARY_DIR}/conftest.map)
+   if(HAVE_VERSION_SCRIPT)
+     message(STATUS "Linker supports GNU-style version scripts")
+-    set(MAPFLAG "-Wl,--version-script,")
++    set(MAPFLAG "") # nqshared: wasm-ld has no --version-script
+     set(TJMAPFLAG "-Wl,--version-script,")
+   else()
+     message(STATUS "Linker does not support GNU-style version scripts")

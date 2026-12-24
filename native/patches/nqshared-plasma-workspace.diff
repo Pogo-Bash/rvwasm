@@ -1,0 +1,170 @@
+
+--- a/kcms/colors/CMakeLists.txt
++++ b/kcms/colors/CMakeLists.txt
+@@ -38,6 +38,8 @@
+ )
+ 
+ 
++# nqshared: plasma-apply-colorscheme and the accent colour kded module need libkworkspace and X11 (not built)
++if(TARGET PW::KWorkspace)
+ qt_add_dbus_adaptor(plasma-accentcolor-service_DBUS_SRCS ${CMAKE_CURRENT_BINARY_DIR}/org.kde.plasmashell.accentColor.xml
+                      accentColorService/accentColorService.h AccentColorService
+                      accentcolor_service_adaptor AccentColorServiceAdaptor)
+@@ -99,8 +101,13 @@
+     krdb
+ )
+ 
++endif()
++
+ install(FILES colorssettings.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR})
+-install(TARGETS plasma-apply-colorscheme DESTINATION ${KDE_INSTALL_BINDIR})
++if(TARGET plasma-apply-colorscheme)
++    install(TARGETS plasma-apply-colorscheme DESTINATION ${KDE_INSTALL_BINDIR})
++endif()
+ install(FILES colorschemes.knsrc DESTINATION ${KDE_INSTALL_KNSRCDIR})
+ 
+-add_subdirectory(editor)
++# nqshared: the scheme editor is a separate Widgets program, not built here
++
+
+--- a/kcms/fonts/CMakeLists.txt
++++ b/kcms/fonts/CMakeLists.txt
+@@ -18,7 +18,8 @@
+     fonts.cpp
+     fontsaasettings.cpp
+     fontinit.cpp
+-    ../kfontinst/lib/FcEngine.cpp
++    # nqshared: FcEngine draws with Xft on an X server; ss-kcms gives a Qt one
++    ${NQS_FCENGINE_SRC}
+     ../kcms-common.cpp
+ )
+ 
+
+--- a/kcms/fonts/kxftconfig.cpp
++++ b/kcms/fonts/kxftconfig.cpp
+@@ -21,7 +21,8 @@
+ #include <QFile>
+ #include <QFileInfo>
+ #include <QStandardPaths>
+-#include <private/qtx11extras_p.h>
++#include <QGuiApplication>
++#include <QScreen>
+ 
+ #include <KLocalizedString>
+ 
+@@ -30,14 +31,21 @@
+ using namespace std;
+ using namespace Qt::StringLiterals;
+ 
++// nqshared: no QX11Info here: the primary screen's DPI
++static double appDpiY()
++{
++    const QScreen *screen = QGuiApplication::primaryScreen();
++    return screen ? screen->logicalDotsPerInchY() : 96.0;
++}
++
+ static int point2Pixel(double point)
+ {
+-    return (int)(((point * QX11Info::appDpiY()) / 72.0) + 0.5);
++    return (int)(((point * appDpiY()) / 72.0) + 0.5);
+ }
+ 
+ static int pixel2Point(double pixel)
+ {
+-    return (int)(((pixel * 72.0) / (double)QX11Info::appDpiY()) + 0.5);
++    return (int)(((pixel * 72.0) / (double)appDpiY()) + 0.5);
+ }
+ 
+ static bool equal(double d1, double d2)
+
+--- a/kcms/lookandfeel/CMakeLists.txt
++++ b/kcms/lookandfeel/CMakeLists.txt
+@@ -78,13 +78,4 @@
+    add_subdirectory(autotests)
+ endif()
+ 
+-###### Command line tool
+-
+-add_executable(plasma-apply-lookandfeel lnftool.cpp)
+-
+-target_link_libraries(plasma-apply-lookandfeel kcm_lookandfeel_objects)
+-
+-ADD_CUSTOM_TARGET(plasma-apply-lookandfeel_link ALL
+-                  COMMAND ${CMAKE_COMMAND} -E create_symlink ${KDE_INSTALL_FULL_BINDIR}/plasma-apply-lookandfeel ${CMAKE_CURRENT_BINARY_DIR}/lookandfeeltool)
+-install( FILES ${CMAKE_CURRENT_BINARY_DIR}/lookandfeeltool DESTINATION ${KDE_INSTALL_FULL_BINDIR}/ )
+-install( TARGETS plasma-apply-lookandfeel ${KDE_INSTALL_TARGETS_DEFAULT_ARGS} )
++# nqshared: plasma-apply-lookandfeel (a command line tool; its link is installed to an absolute /usr/bin) is not built
+
+--- a/kcms/lookandfeel/kcm.cpp
++++ b/kcms/lookandfeel/kcm.cpp
+@@ -30,14 +30,12 @@
+ #include <QQuickWindow>
+ #include <QStandardItemModel>
+ #include <QStandardPaths>
+-#include <private/qtx11extras_p.h>
+ 
+ #include <KLocalizedString>
+ #include <KPackage/PackageLoader>
+ 
+ #include <array>
+ 
+-#include <X11/Xlib.h>
+ 
+ #include <QFileInfo>
+ 
+
+--- a/libnotificationmanager/CMakeLists.txt
++++ b/libnotificationmanager/CMakeLists.txt
+@@ -86,8 +86,6 @@
+         KF6::ItemModels # KDescendantsProxyModel
+         KF6::Notifications # Inhibition summary
+         KF6::KIOFileWidgets
+-        Plasma::Plasma
+-        KF6::Screen
+         KF6::Service
+ )
+ 
+@@ -135,7 +133,7 @@
+         FILE LibNotificationManagerLibraryTargets.cmake )
+ 
+ install(FILES plasmanotifyrc
+-        DESTINATION ${KDE_INSTALL_CONFDIR})
++        DESTINATION etc/xdg)
+ 
+ install(FILES libnotificationmanager.notifyrc
+     DESTINATION ${KDE_INSTALL_KNOTIFYRCDIR})
+
+--- a/libnotificationmanager/mirroredscreenstracker_p.h
++++ b/libnotificationmanager/mirroredscreenstracker_p.h
+@@ -9,7 +9,6 @@
+ #include <QObject>
+ #include <memory>
+ 
+-#include <KScreen/Config>
+ 
+ namespace NotificationManager
+ {
+
+--- a/libnotificationmanager/server.cpp
++++ b/libnotificationmanager/server.cpp
+@@ -13,7 +13,6 @@
+ 
+ #include "debug.h"
+ 
+-#include <KStartupInfo>
+ #include <KWaylandExtras>
+ #include <KWindowSystem>
+ #include <QDebug>
+@@ -95,10 +94,8 @@
+                         });
+         KWaylandExtras::requestXdgActivationToken(window, launchedSerial, xdgActivationAppId);
+     } else {
+-        KStartupInfoId startupId;
+-        startupId.initId();
+-
+-        Q_EMIT d->ActivationToken(notificationId, QString::fromUtf8(startupId.id()));
++        // nqshared: no X11 startup ids
++        Q_EMIT d->ActivationToken(notificationId, QString());
+ 
+         Q_EMIT d->ActionInvoked(notificationId, actionName);
+         if (behavior & Notifications::Close) {

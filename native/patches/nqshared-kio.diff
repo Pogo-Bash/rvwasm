@@ -1,0 +1,11 @@
+--- a/CMakeLists.txt	2026-10-12 20:37:00.123634890 -0500
++++ b/CMakeLists.txt	2026-10-12 20:37:00.126637160 -0500
+@@ -148,7 +148,7 @@
+ 
+ # Used by KMountPoint
+ if (CMAKE_SYSTEM_NAME MATCHES "Linux")
+-    find_package(LibMount REQUIRED)
++    find_package(LibMount)  # nqshared: optional (no util-linux here); KMountPoint reads /proc/self/mountinfo without it
+     set(HAVE_LIB_MOUNT ${LibMount_FOUND})
+ endif()
+ 

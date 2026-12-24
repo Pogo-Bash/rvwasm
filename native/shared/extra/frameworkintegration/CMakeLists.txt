@@ -1,0 +1,20 @@
+# KF6 frameworkintegration 6.13.0 is not built; this project (shared/build-kf-shared.sh frameworkintegration) only makes `knshandler`, KPackage's
+# "kns://" install handler, from knshandler.cpp beside this file: frameworkintegration's kpackage-install-handlers/kns, extended to take any
+# number of URLs and install them in one process (see the comment in knshandler.cpp), as a native dylink.0 main module on the shared
+# KNewStuffCore. (build-kf-shared.sh copies this directory over the tarball's top level: only the tarball's license files are used.)
+cmake_minimum_required(VERSION 3.16)
+set(KF_VERSION "6.13.0")
+set(KF_DEP_VERSION "6.13.0")
+project(FrameworkIntegration VERSION ${KF_VERSION})
+find_package(ECM 6.13.0 NO_MODULE REQUIRED)
+set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
+include(KDEInstallDirs)
+include(KDEFrameworkCompilerSettings NO_POLICY_SCOPE)
+include(KDECMakeSettings)
+find_package(Qt6 6.6.0 CONFIG REQUIRED Core)
+find_package(KF6NewStuffCore ${KF_DEP_VERSION} REQUIRED)
+find_package(KF6I18n ${KF_DEP_VERSION} REQUIRED)
+find_package(KF6Notifications ${KF_DEP_VERSION} REQUIRED)
+add_executable(knshandler knshandler.cpp)
+target_link_libraries(knshandler KF6::NewStuffCore KF6::I18n KF6::Notifications)
+install(TARGETS knshandler DESTINATION ${KDE_INSTALL_LIBEXECDIR_KF}/kpackagehandlers)

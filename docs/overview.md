@@ -163,11 +163,19 @@ Logs inside the machine: `/root/autostart.log` (the desktop), `/root/wlserver.lo
   what changed, and composites the windows on a canvas (WebGL). Window frames, title bars and their buttons are
   drawn by the page in the DOM, in KDE's look, read from the machine's Plasma settings (Breeze, Breeze Dark,
   Aurorae themes).
-- **Input:** keys, the pointer, the wheel and touch go to the kernel's input devices. "Cmd is Ctrl" maps the
+- **Input:** keys, the pointer, the wheel and touch go to the kernel's input devices. "Cmd works as Ctrl" (Settings, in the bar) maps the
   Mac's Command key to Control. Text from the computer's input method (Japanese, Chinese, Korean) is passed
   through.
 - **The clipboard** is bridged both ways between the machine and the computer.
-- **Files to machine / Page to host:** drop files into the machine's home, or open a link in a real tab.
+- **The bar:** Send files (into the machine's Downloads, as a drop on the screen does), Open page outside (the
+  page of the machine's browser in a real tab), Console (the serial console, a drawer over the desktop), Settings
+  (keyboard layout, the Command key, how much the browser keeps) and Full screen. The machine's screen has the
+  rest of the window.
+- **The start screen** (`#boot` in dev.html) shows the machine being put together: the kernel's board while the
+  boot image comes, then the programs, the disk and the desktop, each as it is really there. Its numbers are the
+  machine's own: the boot image's bytes, the kernel's tasks, the disk worker's counters (`BOOT_PIECES`,
+  `BOOT_HERE`) and splash.js's stages. The pictures are `site/assets/boot/` (made by
+  `site-src/art/build_machine.py --shot boot` and `site-src/art/web_boot.mjs`); without them the words stay.
 - **Background tabs keep running:** the page plays an inaudible tone so Chrome treats it as active, and the
   window server keeps its clock at 20 frames a second while the tab is hidden.
 - **Each tab is its own machine:** the page's channels to the machine are named per tab, so an old tab cannot

@@ -1,0 +1,16 @@
+--- a/src/corelib/io/qprocess_unix.cpp
++++ b/src/corelib/io/qprocess_unix.cpp
+@@ -709,6 +709,12 @@
+ {
+     if (!globalUsingVfork())
+         return false;
+ 
++#ifdef __wasm__
++    // nativeqt: there is no MMU, so no fork(): a child modifier (KPtyProcess: setsid, the controlling terminal)
++    // runs in the vfork-style child too, whatever UseVFork says. (fork() fails with EINVAL.)
++    return true;
++#endif
++
+     if (!d->unixExtras || !d->unixExtras->childProcessModifier)
+         return true;            // no modifier was supplied
+ 

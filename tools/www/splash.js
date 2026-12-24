@@ -757,6 +757,9 @@
     // (plasmashell as the desktop's shell, wlserver/plasmashell.js: the desktop is ready when its desktop, a layer
     // surface of the background layer, is on the screen)
     if (D && D.nativeShell && D.nativeShell() && D.active()) {
+      if (session.stages.has("startPlasma")) {
+        stage("kcminit");	// (the page has no settings of its own to apply before it: what is waited for is plasmashell)
+      }
       if (D.windows().some((w) => w.kind === 6 && w.layer === 0)) {
         if (!session.stages.has("desktop")) {
           stage("desktop");

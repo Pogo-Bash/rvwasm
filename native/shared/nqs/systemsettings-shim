@@ -1,0 +1,24 @@
+#!/bin/sh
+# `systemsettings [MODULE ...]` from a native program's PATH (nqs-run puts this directory first): the native System Settings when the
+# image has every module named, Debian's emulated one otherwise (modules that need KWin, NetworkManager ... are not built; the native
+# window would show an empty page). Module names are the kcm_ ids; options (--args, -h) are passed on. No $(...) in this file: the
+# machine's shell cannot fork without exec.
+NQS=${NQS:-/opt/nq-shared}
+native=1
+for a in "$@"; do
+	case $a in
+	-*) ;;
+	kcm_*)
+		[ -f $NQS/usr/lib/qt6/plugins/plasma/kcms/systemsettings/$a.so ] || [ -f $NQS/usr/lib/qt6/plugins/plasma/kcms/systemsettings_qwidgets/$a.so ] || native=0 ;;
+	esac
+done
+if [ $native = 1 ]; then
+	exec $NQS/bin/nqs-run systemsettings "$@"
+fi
+# Debian's: a clean environment (the native programs' variables would send a riscv64 program into wasm libraries)
+if [ -x /usr/bin/systemsettings ]; then
+	exec /usr/bin/env -i HOME=${HOME:-/root} USER=root LANG=C.UTF-8 PATH=/usr/local/bin:/usr/bin:/bin XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR \
+		WAYLAND_DISPLAY=$WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS QT_QPA_PLATFORM=wayland XDG_CURRENT_DESKTOP=KDE \
+		XDG_DATA_DIRS=$XDG_DATA_DIRS XDG_CONFIG_DIRS=$XDG_CONFIG_DIRS XDG_MENU_PREFIX=plasma- /usr/bin/systemsettings "$@"
+fi
+exec $NQS/bin/nqs-run systemsettings "$@"

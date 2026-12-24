@@ -1,0 +1,125 @@
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -56,7 +56,7 @@
+ set(REQUIRED_QT_VERSION 6.6.0)
+ 
+ # Required Qt components to build this framework
+-find_package(Qt6 ${REQUIRED_QT_VERSION} NO_MODULE REQUIRED Core Widgets Qml PrintSupport TextToSpeech)
++find_package(Qt6 ${REQUIRED_QT_VERSION} NO_MODULE REQUIRED Core Widgets Qml PrintSupport)
+ 
+ # Required Frameworks
+ find_package(KF6Archive ${KF_DEP_VERSION} REQUIRED)
+
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -309,7 +309,6 @@
+ PRIVATE
+   Qt6::Qml
+   Qt6::PrintSupport
+-  Qt6::TextToSpeech
+   KF6::I18n
+   KF6::Archive
+   KF6::GuiAddons
+
+--- a/src/utils/kateglobal.cpp
++++ b/src/utils/kateglobal.cpp
+@@ -50,7 +50,6 @@
+ #include <QScrollArea>
+ #include <QScrollBar>
+ #include <QStringListModel>
+-#include <QTextToSpeech>
+ #include <QTimer>
+ 
+ KTextEditor::EditorPrivate::EditorPrivate(QPointer<KTextEditor::EditorPrivate> &staticInstance)
+@@ -571,39 +570,13 @@
+ 
+ QTextToSpeech *KTextEditor::EditorPrivate::speechEngine(KTextEditor::ViewPrivate *view)
+ {
+-    Q_ASSERT(view);
+-    if (!m_speechEngine) {
+-        m_speechEngine = new QTextToSpeech(this);
+-
+-        // error handler for errors happening during speech output
+-        connect(m_speechEngine, &QTextToSpeech::errorOccurred, this, [this](QTextToSpeech::ErrorReason, const QString &errorString) {
+-            if (m_speechEngineLastUser) {
+-                speechError(m_speechEngineLastUser, errorString);
+-            }
+-        });
+-
+-        // handle init errors, that will not emit errorOccurred later
+-        if (m_speechEngine->errorReason() != QTextToSpeech::ErrorReason::NoError) {
+-            speechError(view, m_speechEngine->errorString());
+-        }
+-    }
+-
+-    // register current view, handle error output and stopping of the speaking
+-    if (view != m_speechEngineLastUser) {
+-        if (m_speechEngineLastUser) {
+-            disconnect(m_speechEngineLastUser, &QObject::destroyed, this, &KTextEditor::EditorPrivate::speechEngineUserDestoyed);
+-        }
+-        m_speechEngineLastUser = view;
+-        connect(m_speechEngineLastUser, &QObject::destroyed, this, &KTextEditor::EditorPrivate::speechEngineUserDestoyed);
+-    }
+-
+-    return m_speechEngine;
++    // nqshared: no Qt TextToSpeech here
++    Q_UNUSED(view)
++    return nullptr;
+ }
+ 
+ void KTextEditor::EditorPrivate::speechEngineUserDestoyed()
+ {
+-    Q_ASSERT(m_speechEngine);
+-    m_speechEngine->stop();
+ }
+ 
+ void KTextEditor::EditorPrivate::speechError(KTextEditor::ViewPrivate *view, const QString &errorString)
+
+--- a/src/view/kateview.cpp
++++ b/src/view/kateview.cpp
+@@ -77,7 +77,6 @@
+ #include <QMimeData>
+ #include <QPainter>
+ #include <QRegularExpression>
+-#include <QTextToSpeech>
+ #include <QToolTip>
+ 
+ // #define VIEW_RANGE_DEBUG
+@@ -1456,35 +1455,7 @@
+ 
+ void KTextEditor::ViewPrivate::setupSpeechActions()
+ {
+-    KActionCollection *ac = actionCollection();
+-
+-    QAction *a = ac->addAction(QStringLiteral("tools_speech_say"));
+-    a->setText(i18n("Say current selection or document"));
+-    connect(a, &QAction::triggered, this, [this]() {
+-        if (selection()) {
+-            KTextEditor::EditorPrivate::self()->speechEngine(this)->say(selectionText());
+-        } else {
+-            KTextEditor::EditorPrivate::self()->speechEngine(this)->say(document()->text());
+-        }
+-    });
+-
+-    a = ac->addAction(QStringLiteral("tools_speech_stop"));
+-    a->setText(i18n("Stop current output"));
+-    connect(a, &QAction::triggered, this, [this]() {
+-        KTextEditor::EditorPrivate::self()->speechEngine(this)->stop();
+-    });
+-
+-    a = ac->addAction(QStringLiteral("tools_speech_pause"));
+-    a->setText(i18n("Pause current output"));
+-    connect(a, &QAction::triggered, this, [this]() {
+-        KTextEditor::EditorPrivate::self()->speechEngine(this)->pause();
+-    });
+-
+-    a = ac->addAction(QStringLiteral("tools_speech_resume"));
+-    a->setText(i18n("Resume current output"));
+-    connect(a, &QAction::triggered, this, [this]() {
+-        KTextEditor::EditorPrivate::self()->speechEngine(this)->resume();
+-    });
++    // nqshared: no speech actions (no Qt TextToSpeech)
+ }
+ 
+ void KTextEditor::ViewPrivate::slotFoldToplevelNodes()

@@ -25,7 +25,7 @@
 #
 # Whole pieces are the default: the manifests lose `enc` and `packed`, and `base` names the pieces' folder on the
 # host itself (disk/, in files HASH.bin). Prints the number of files, the size and the largest file.
-exec python3 -I - "$@" << 'PYTHON'
+RV_TREE=$(cd "$(dirname "$0")/.." && pwd) exec python3 -I - "$@" << 'PYTHON'
 import argparse
 import hashlib
 import json
@@ -128,6 +128,12 @@ for root, _dirs, files in os.walk(www):
         put(src, os.path.join(out, os.path.relpath(src, www)))
 # the machine at /: dev.html, which boots by itself (it is also there as /dev.html)
 put(os.path.join(www, "dev.html"), os.path.join(out, "index.html"))
+
+# the start screen's pictures and the page's fonts (without them it is words in the system's fonts)
+assets = os.path.join(os.environ["RV_TREE"], "site", "assets")
+for folder in ("boot", "fonts"):
+    for name in sorted(os.listdir(os.path.join(assets, folder)) if os.path.isdir(os.path.join(assets, folder)) else []):
+        put(os.path.join(assets, folder, name), os.path.join(out, "assets", folder, name))
 
 # 2. dl/libs.json: addresses of the library files that are in dl/ become relative to the file (the published one names the
 # project's own bucket, whose cross-origin policy lets other sites' pages fail and fall back one by one)

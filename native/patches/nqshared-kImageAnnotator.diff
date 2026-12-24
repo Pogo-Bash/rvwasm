@@ -1,0 +1,11 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -49,7 +49,7 @@
+ include_directories(${CMAKE_CURRENT_SOURCE_DIR})
+ 
+ add_subdirectory(src)
+-add_subdirectory(translations)
++# nqshared: no Qt Linguist tools here: no translations
+ 
+ if (BUILD_EXAMPLE)
+ 	add_subdirectory(example)

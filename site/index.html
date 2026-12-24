@@ -19,16 +19,16 @@
 <meta property="og:title" content="KDE Plasma on the Web: a Linux desktop in your browser">
 <meta property="og:description" content="rvwasm runs Debian riscv64 with KDE Plasma inside one Chrome tab: Konsole, Dolphin, Kate, apt-get, audio, GPU and video. Nothing is streamed; it runs on your computer.">
 <meta property="og:url" content="https://plasmaontheweb.com/">
-<meta property="og:image" content="https://plasmaontheweb.com/assets/og-image.png?v=2">
+<meta property="og:image" content="https://plasmaontheweb.com/assets/og-image.png?v=3">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The KDE Plasma desktop running in a browser tab, with Konsole, Kate, Dolphin and System Settings open.">
+<meta property="og:image:alt" content="rvwasm: a whole Linux desktop in one tab. The machine drawn as four layers: kernel, programs, disk and desktop.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="KDE Plasma on the Web: a Linux desktop in your browser">
 <meta name="twitter:description" content="rvwasm runs Debian riscv64 with KDE Plasma inside one Chrome tab. Nothing is streamed; it runs on your computer.">
-<meta name="twitter:image" content="https://plasmaontheweb.com/assets/og-image.png?v=2">
-<meta name="twitter:image:alt" content="The KDE Plasma desktop running in a browser tab, with Konsole, Kate, Dolphin and System Settings open.">
+<meta name="twitter:image" content="https://plasmaontheweb.com/assets/og-image.png?v=3">
+<meta name="twitter:image:alt" content="rvwasm: a whole Linux desktop in one tab. The machine drawn as four layers: kernel, programs, disk and desktop.">
 
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -36,11 +36,8 @@
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
-<link rel="preload" as="image" href="/assets/hero-960.webp" imagesrcset="/assets/hero-960.webp 960w, /assets/hero-1920.webp 1920w" imagesizes="(min-width: 720px) 672px, calc(100vw - 48px)" fetchpriority="high">
-
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/jetbrains-mono.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/inter.woff2" crossorigin>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -82,7 +79,7 @@
     "contentUrl": "https://plasmaontheweb.com/assets/hero-1920.webp",
     "caption": "KDE Plasma running in a browser tab with Konsole, Kate, Dolphin and System Settings"
   },
-  "image": "https://plasmaontheweb.com/assets/og-image.png?v=2",
+  "image": "https://plasmaontheweb.com/assets/og-image.png?v=3",
   "isAccessibleForFree": true,
   "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock"},
   "creator": {"@type": "Person", "name": "Swap"},
@@ -97,374 +94,398 @@
 </script>
 <script type="application/ld+json">
 {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {"@type": "Question", "name": "What is rvwasm?", "acceptedAnswer": {"@type": "Answer", "text": "rvwasm is a Linux desktop that runs inside a browser tab. It boots Debian (riscv64) with KDE Plasma on linux-wasm, a Linux kernel compiled to WebAssembly, and runs Debian's programs through our own riscv64-to-WebAssembly JIT. rvwasm is the project; Plasma is what it runs."}},
-    {"@type": "Question", "name": "Is this really KDE Plasma running in the browser?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The desktop shell (plasmashell, built on Qt 6.8, KDE Frameworks 6 and Plasma 6.3) is compiled straight to WebAssembly and runs natively in your tab, so it is a web port of the Plasma desktop. Applications such as Konsole, Dolphin, Kate and System Settings are Debian's own riscv64 builds, run through the JIT."}},
-    {"@type": "Question", "name": "Is the desktop streamed from a server, like a remote desktop?", "acceptedAnswer": {"@type": "Answer", "text": "No. Nothing is streamed. The machine runs on your own computer, inside the page, using your CPU, GPU, sound output and hardware video decoder. The server only hands out files and, optionally, rvRelay, a restricted network relay."}},
-    {"@type": "Question", "name": "Is it free? Do I need an account?", "acceptedAnswer": {"@type": "Answer", "text": "It is free to use and needs no account and no installation: open the page and click Start Plasma."}},
-    {"@type": "Question", "name": "Is this official KDE software?", "acceptedAnswer": {"@type": "Answer", "text": "No. This is an unofficial project and is not affiliated with or endorsed by KDE e.V. KDE and Plasma are trademarks of KDE e.V. The desktop it runs is KDE's free software."}},
-    {"@type": "Question", "name": "Which browsers and computers does it work on?", "acceptedAnswer": {"@type": "Answer", "text": "Current desktop Chrome, Edge or Brave. Firefox works too but is slower. Safari, phones and tablets are not supported. A computer with fast single-core performance (Apple M1 or newer, a recent Intel Core or AMD Ryzen) and 16 GB of RAM is recommended; the tab uses 4 to 8 GB with the desktop. About 5 GB of free disk space is used for the browser's copy of the system disk."}},
-    {"@type": "Question", "name": "Why does the first start take a while?", "acceptedAnswer": {"@type": "Answer", "text": "The system disk is fetched in 1 MiB pieces as the machine reads them and is kept in your browser, so the first visit downloads the parts it uses (hundreds of megabytes up to a few gigabytes). Later visits start from what is already stored."}},
-    {"@type": "Question", "name": "Can I install software with apt-get?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. apt-get install works through rvRelay, the network relay, as do pip install, npm install, cargo and git clone from GitHub. rvRelay only allows a short list of domains, so general web browsing from inside the machine does not work."}},
-    {"@type": "Question", "name": "Can I browse the web inside the desktop?", "acceptedAnswer": {"@type": "Answer", "text": "Not on the public site. Firefox and Chromium are installed, but the machine can only reach the allowlisted domains (Debian's archive, PyPI, npm, GitHub, crates.io, the KDE Store and a few weather services), on ports 80 and 443."}},
-    {"@type": "Question", "name": "Are my files saved?", "acceptedAnswer": {"@type": "Answer", "text": "Your home folder and everything you change on the disk are stored in your own browser, in its Origin Private File System, and never on the server. They stay until you clear this site's data."}},
-    {"@type": "Question", "name": "How fast is a Linux desktop in a browser tab?", "acceptedAnswer": {"@type": "Answer", "text": "The Plasma shell, the GPU, sound and video paths run at close to native speed in WebAssembly. Debian's riscv64 programs run through the JIT, which is several times faster than other WebAssembly emulators but slower than native, so heavy programs such as Firefox, Chromium and compilers feel slow on a low-power laptop."}}
-  ]
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "What is rvwasm?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "rvwasm is a Linux desktop that runs inside a browser tab. It boots Debian (riscv64) with KDE Plasma on linux-wasm, a Linux kernel compiled to WebAssembly. The Plasma shell and the main KDE apps run natively as WebAssembly, and Debian's other programs run through our own riscv64-to-WebAssembly JIT. rvwasm is the project; Plasma is what it runs."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Is this really KDE Plasma running in the browser?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. The desktop shell (plasmashell, built on Qt 6.8, KDE Frameworks 6 and Plasma 6.3) is compiled straight to WebAssembly and runs natively in your tab, so it is a web port of the Plasma desktop. Konsole, Dolphin, Kate, System Settings, Okular, Gwenview and Ark are compiled to WebAssembly too. Other applications, such as Firefox and Chromium, are Debian's own riscv64 builds, run through the JIT."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Is the desktop streamed from a server, like a remote desktop?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "No. Nothing is streamed. The machine runs on your own computer, inside the page, using your CPU, GPU, sound output and hardware video decoder. The server only hands out files and, optionally, rvRelay, a restricted network relay."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Is it free? Do I need an account?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "It is free to use and needs no account and no installation: open the page and click Start Plasma."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Is this official KDE software?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "No. This is an unofficial project and is not affiliated with or endorsed by KDE e.V. KDE and Plasma are trademarks of KDE e.V. The desktop it runs is KDE's free software."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Which browsers and computers does it work on?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Current desktop Chrome, Edge or Brave. Firefox works too but is slower. Safari, phones and tablets are not supported. A computer with fast single-core performance (Apple M1 or newer, a recent Intel Core or AMD Ryzen) and 16 GB of RAM is recommended; the tab uses 4 to 8 GB with the desktop. About 5 GB of free disk space is used for the browser's copy of the system disk."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Why does the first start take longer?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "The system disk is fetched in 1 MiB pieces, compressed, and kept in your browser. A first start needs about 190 MiB before the desktop is up, and programs fetch their own parts when you first open them. Later visits start from what is already stored."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Can I install software with apt-get?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. apt-get install works through rvRelay, the network relay, as do pip install, npm install, cargo and git clone from GitHub. rvRelay only allows a short list of domains, so general web browsing from inside the machine does not work."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Can I browse the web inside the desktop?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Not on the public site. Firefox and Chromium are installed, but the machine can only reach the allowlisted domains (Debian's archive, PyPI, npm, GitHub, crates.io, the KDE Store and a few weather services), on ports 80 and 443."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Are my files saved?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Your home folder and everything you change on the disk are stored in your own browser, in its Origin Private File System, and never on the server. They stay until you clear this site's data."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "How fast is a Linux desktop in a browser tab?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "The Plasma shell and the main KDE apps are WebAssembly and skip the JIT, so they stay responsive. Debian's riscv64 programs run through the JIT, which is much slower than native, so heavy programs such as Firefox, Chromium and compilers feel slow on a low-power laptop."
+   }
+  }
+ ]
 }
 </script>
-
 <style>
-/* catppuccin mocha, the tokens the portfolio uses: crust #11111b, mantle #181825, base #1e1e2e, surface0 #313244, surface1 #45475a, overlay0 #6c7086, overlay1 #7f849c, subtext0 #a6adc8, subtext1 #bac2de, text #cdd6f4, mauve #cba6f7, green #a6e3a1, red #f38ba8 */
-:root{--crust:#11111b;--mantle:#181825;--base:#1e1e2e;--s0:#313244;--s1:#45475a;--o0:#6c7086;--o1:#7f849c;--sub0:#a6adc8;--sub1:#bac2de;--text:#cdd6f4;--mauve:#cba6f7;--green:#a6e3a1;--red:#f38ba8}
-*,*::before,*::after{box-sizing:border-box}
-html{background:var(--crust);color:var(--text);font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;line-height:1.5;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;scrollbar-width:thin;scrollbar-color:var(--s0) var(--crust)}
-body{margin:0;min-height:100vh;display:flex;flex-direction:column;font-size:1rem}
-::selection{background:#cba6f733;color:var(--mauve)}
-h1,h2,h3,p,figure,ul,ol,dl,dd{margin:0}
-ul,ol{list-style:none;padding:0}
-a{color:inherit;text-decoration:none}
-p a,li a,summary a{color:var(--mauve);text-decoration:underline;text-decoration-color:#cba6f766;text-underline-offset:3px}
-p a:hover,li a:hover{text-decoration-color:var(--mauve)}
-:focus-visible{outline:2px solid var(--mauve);outline-offset:3px;border-radius:4px}
-.skip{position:absolute;left:-999px;top:8px;background:var(--mauve);color:var(--base);padding:8px 14px;border-radius:8px;z-index:9;font-weight:700}
-.skip:focus{left:8px}
-.col{max-width:42rem;margin:0 auto;width:100%}
-nav.top{border-bottom:1px solid var(--s0);padding:1rem 1.5rem}
-nav.top .col{display:flex;align-items:center;justify-content:space-between;gap:.5rem 1.5rem;flex-wrap:wrap}
-.brand{font-weight:700;color:var(--mauve);font-size:.875rem}
-.links{display:flex;gap:.25rem 1.5rem;flex-wrap:wrap;font-size:.875rem}
-.links a{color:var(--o1);transition:color .15s}
-.links a:hover{color:var(--text)}
-.links a[aria-current]{color:var(--mauve)}
-main{flex:1;padding:3rem 1.5rem}
-section{margin-bottom:4rem;scroll-margin-top:1rem}
-h1{font-size:1.875rem;line-height:2.25rem;font-weight:700;margin-bottom:.5rem}
-h1 span,.m{color:var(--mauve)}
-h2{font-size:.875rem;line-height:1.25rem;font-weight:700;color:var(--o1);text-transform:uppercase;letter-spacing:.1em;margin-bottom:1rem}
-h3{font-size:1rem;font-weight:700;color:var(--text);margin-bottom:.5rem}
-.lead{color:var(--sub0);margin-bottom:1.5rem}
-p{color:var(--sub1);margin-bottom:.75rem}
-.dim{color:var(--sub0)}
-.small{font-size:.875rem}
-.xs{font-size:.75rem}
-.start{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:.75rem;background:var(--mauve);color:var(--base);font-weight:700;font-size:1.125rem;padding:1rem 2rem;border-radius:.5rem;border:1px solid var(--mauve);transition:background .2s,border-color .2s,color .2s}
-.start svg{width:1.1rem;height:1.1rem;flex:none}
-.start::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);transform:translate(-100%);transition:transform .5s ease}
-.start:hover{background:#d8bcfa;color:var(--crust)}
-.start:hover::before{transform:translate(100%)}
-.start-sub{margin-top:.75rem;font-size:.75rem;color:var(--o1)}
-.start-sub code{color:var(--sub0)}
-.compat{display:none;margin-top:1rem;padding:.75rem 1rem;border:1px solid #f38ba866;border-radius:.5rem;color:var(--red);font-size:.8125rem}
-.compat.on{display:block}
-.shot{margin-top:2rem}
-.shot img{display:block;width:100%;height:auto;border:1px solid var(--s0);border-radius:.5rem}
-.shot figcaption{margin-top:.5rem;font-size:.75rem;color:var(--o0)}
-.stack>*+*{margin-top:1rem}
-.item{display:block;padding:1.25rem;border:1px solid var(--s0);border-radius:.5rem;transition:border-color .2s}
-.item:hover{border-color:#cba6f766}
-.item:hover h3{color:var(--mauve)}
-.item h3{transition:color .15s;margin-bottom:.5rem}
-.item p{font-size:.875rem;color:var(--sub0);margin-bottom:.75rem}
-.item p:last-child{margin-bottom:0}
-.tags{display:flex;gap:.5rem;flex-wrap:wrap}
-.tag{font-size:.75rem;padding:.125rem .5rem;border-radius:.25rem;background:var(--s0);color:var(--sub0)}
-.tag.ok{color:var(--green)}
-.tag.wip{color:var(--red)}
-code{font-family:inherit;font-size:.9em;background:var(--s0);color:var(--sub1);border-radius:.25rem;padding:.05rem .35rem;white-space:nowrap}
-ul.bul li{position:relative;padding-left:1.25rem;margin-bottom:.5rem;color:var(--sub1);font-size:.9375rem}
-ul.bul li::before{content:"-";position:absolute;left:0;color:var(--o0)}
-.diagram{border:1px solid var(--s0);border-radius:.5rem;padding:.75rem;margin:1rem 0 1.25rem;background:var(--mantle)}
-.diagram svg{display:block;width:100%;height:auto}
-.diagram text{font:700 12px "JetBrains Mono",ui-monospace,Menlo,monospace;fill:var(--text)}
-.diagram .s{font-weight:400;font-size:11px;fill:var(--sub0)}
-.diagram .t{font-size:10.5px;fill:var(--o1);letter-spacing:.06em}
-dl.specs{border:1px solid var(--s0);border-radius:.5rem;overflow:hidden;font-size:.875rem}
-dl.specs>div{display:grid;grid-template-columns:7rem 1fr;gap:1rem;padding:.75rem 1rem;border-top:1px solid var(--s0)}
-dl.specs>div:first-child{border-top:0}
-dl.specs dt{color:var(--o1)}
-dl.specs dd{color:var(--sub1)}
-dl.specs dd strong{color:var(--text);font-weight:500}
-.domains{display:flex;flex-wrap:wrap;gap:.5rem;margin:.25rem 0 1rem}
-details{border:1px solid var(--s0);border-radius:.5rem;margin-bottom:.75rem;transition:border-color .2s}
-details:hover,details[open]{border-color:#cba6f740}
-summary{cursor:pointer;padding:.875rem 1rem;font-weight:500;font-size:.9375rem;list-style:none;display:flex;justify-content:space-between;gap:1rem;color:var(--text)}
-summary::-webkit-details-marker{display:none}
-summary::after{content:"+";color:var(--mauve)}
-details[open] summary::after{content:"-"}
-details>div{padding:0 1rem .25rem}
-details p{font-size:.875rem;color:var(--sub0)}
-.button88{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin-top:1rem}
-.button88 img{image-rendering:pixelated;width:88px;height:31px;border:0}
-.button88 code{white-space:normal;word-break:break-all;display:block;font-size:.6875rem;padding:.4rem .6rem;-webkit-user-select:all;user-select:all}
-footer{border-top:1px solid var(--s0);padding:1.5rem}
-footer .col{text-align:center;font-size:.75rem;color:var(--o0)}
-footer p{color:inherit;margin:0 0 .5rem}
-footer a{color:var(--o1);text-decoration:underline;text-decoration-color:var(--s1);text-underline-offset:3px}
-footer a:hover{color:var(--text)}
-footer .legal{color:var(--sub0)}
-.wn{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(17,17,27,.8)}
-.wn[hidden]{display:none}
-.wn-box{width:100%;max-width:26rem;max-height:calc(100vh - 2rem);overflow:auto;background:var(--mantle);border:1px solid var(--s1);border-radius:.5rem;padding:1.25rem}
-.wn-box h2{color:var(--mauve);margin-bottom:.75rem}
-.wn-box p{font-size:.875rem;color:var(--sub1);margin-bottom:1rem}
-.wn-opt{display:flex;align-items:center;gap:.5rem;font-size:.8125rem;color:var(--sub0);margin-bottom:1rem;cursor:pointer}
-.wn-opt input{width:1rem;height:1rem;accent-color:var(--mauve)}
-.wn-close{font:inherit;font-weight:700;font-size:.875rem;background:var(--mauve);color:var(--base);border:1px solid var(--mauve);border-radius:.5rem;padding:.5rem 1.25rem;cursor:pointer;transition:background .2s}
-.wn-close:hover{background:#d8bcfa}
-@media (max-width:520px){h1{font-size:1.625rem}dl.specs>div{grid-template-columns:1fr;gap:.125rem}.start{padding:.9rem 1.5rem;font-size:1rem}}
-@media (prefers-reduced-motion:reduce){.start::before{display:none}*{transition:none!important}}
+@font-face { font-family: "JetBrains Mono"; src: url(/assets/fonts/jetbrains-mono.woff2) format("woff2"); font-weight: 100 800; font-display: swap; }
+@font-face { font-family: Inter; src: url(/assets/fonts/inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+:root { color-scheme: dark; --bg: #1e1e2e; --deep: #181825; --up: #2a2a3d; --line: #45475a; --text: #cdd6f4; --sub: #a6adc8; --mauve: #cba6f7; --blue: #89b4fa; --peach: #fab387; --yellow: #f9e2af; --green: #a6e3a1; --red: #f38ba8; --ink: #11111b;
+--mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; --pad: clamp(20px, 4vw, 64px); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { background: var(--bg); color: var(--text); font: 17px/1.62 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+a { color: inherit; text-decoration-color: var(--mauve); text-underline-offset: 3px; }
+img { display: block; max-width: 100%; height: auto; }
+code { font: .92em var(--mono); color: var(--text); }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; border-radius: 3px; }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 12px; top: 12px; z-index: 9; background: var(--text); color: var(--ink); padding: 8px 14px; }
+h1, h2, h3 { font-family: var(--mono); font-weight: 800; text-wrap: balance; }
+h1 { font-size: clamp(38px, 4.5vw, 72px); line-height: 1.04; letter-spacing: -.055em; }
+h2 { font-size: clamp(32px, 3.7vw, 56px); line-height: 1.06; letter-spacing: -.05em; }
+h3 { font-size: 18px; letter-spacing: -.02em; }
+.bar { display: flex; align-items: center; gap: 32px; height: 64px; padding: 0 var(--pad); border-bottom: 1px solid #313244; font-size: 15px; color: var(--sub); }
+.bar a { text-decoration: none; } .bar a:hover { color: var(--text); }
+.bar .brand { font: 800 18px/1 var(--mono); color: var(--text); margin-right: auto; letter-spacing: -.02em; }
+.hero { display: grid; grid-template-columns: minmax(0, 33rem) minmax(0, 1fr); align-items: center; min-height: calc(100vh - 64px); padding-left: var(--pad); overflow: hidden; }
+.lede { margin: 26px 0 32px; max-width: 29rem; font-size: 18px; color: var(--sub); }
+.do { display: flex; flex-wrap: wrap; gap: 12px; }
+.btn { display: inline-flex; align-items: center; height: 52px; padding: 0 24px; border-radius: 6px; font-weight: 600; font-size: 17px; border: 1px solid var(--line); text-decoration: none; }
+.btn:hover { border-color: var(--sub); } .btn:active { transform: translateY(1px); }
+.btn.go { background: var(--mauve); border-color: var(--mauve); color: var(--ink); } .btn.go:hover { background: #d8bbfa; }
+.fine { margin-top: 20px; font-size: 15px; color: #9399b2; }
+.compat { display: none; margin-top: 16px; max-width: 29rem; padding-left: 14px; border-left: 3px solid var(--yellow); font-size: 15px; } .compat.on { display: block; }
+.machine { position: relative; justify-self: end; width: min(100%, calc((100vh - 72px) * 1.21)); aspect-ratio: 2300 / 1900; }
+.machine img { width: 100%; height: 100%; }
+.tag { position: absolute; left: 80%; width: 19%; padding-top: 9px; border-top: 1px solid var(--sub); font-size: clamp(12.5px, .95vw, 15px); line-height: 1.4; color: var(--sub); text-decoration: none; }
+.tag::before { content: ""; position: absolute; right: 100%; top: -1px; width: 34%; border-top: 1px solid var(--sub); }
+.tag b { display: block; color: var(--text); font: 700 1.1em/1.4 var(--mono); letter-spacing: -.02em; }
+.tag:hover b { color: var(--mauve); }
+.t1 { left: 62%; width: 37%; bottom: 90.5%; padding: 0 0 8px; border-top: 0; border-bottom: 1px solid var(--sub); } .t1::before { display: none; }
+.t2 { top: 44%; } .t3 { top: 62.6%; } .t4 { top: 78.4%; }
+.layers { position: relative; }
+.rail { position: sticky; top: calc(50vh - 78px); height: 0; z-index: 2; }
+.rail ol { list-style: none; width: 132px; margin-left: var(--pad); }
+.rail a { display: block; padding: 7px 0 7px 14px; border-left: 3px solid #ffffff2b; font: 500 14px/1.6 var(--mono); color: #b9bfda; text-decoration: none; }
+.rail a:hover { color: var(--text); } .rail a[aria-current] { border-color: var(--mauve); color: var(--text); font-weight: 700; }
+.band { padding: clamp(56px, 6vw, 88px) var(--pad) clamp(64px, 7vw, 104px); }
+.band > div { max-width: 1120px; margin: 0 auto; }
+#desktop { background: #33203f; } #disk { background: #1c2338; } #programs { background: #262239; } #kernel { background: #1a1826; }
+.head { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 56px; align-items: end; }
+.head p { color: #c3cae8; font-size: 18px; max-width: 34rem; }
+.shot { margin: clamp(20px, 2.4vw, 36px) 0 clamp(24px, 3vw, 44px); }
+.shot img { width: 100%; max-height: max(420px, calc(100vh - 290px)); object-fit: contain; }
+.key { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0 0 34px; list-style: none; font-size: 15px; color: #c3cae8; }
+.key li { display: flex; align-items: center; gap: 10px; }
+.key i { flex: none; width: 14px; height: 14px; border-radius: 3px; background: var(--c); }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 28px 40px; }
+.facts dt { font: 700 16px/1.5 var(--mono); letter-spacing: -.02em; } .facts dd { margin-top: 4px; font-size: 16px; color: #b9bfda; }
+.part { max-width: calc(1120px + 2 * var(--pad)); margin: 0 auto; padding: clamp(64px, 8vw, 116px) var(--pad) 0; }
+.part > h2 { font-size: clamp(28px, 2.9vw, 42px); margin-bottom: 30px; }
+.part p { max-width: 42rem; color: var(--sub); } .part p + p { margin-top: 14px; }
+.board { border-top: 1px solid var(--line); }
+.board > div { display: grid; grid-template-columns: 170px 1fr 110px; gap: 24px; padding: 17px 0; border-bottom: 1px solid #313244; }
+.board dt { font-weight: 600; } .board dd { color: var(--sub); max-width: 44rem; } .board .st { text-align: right; color: var(--green); font-weight: 500; } .board .st.half { color: var(--yellow); } .board .st.no { color: var(--sub); }
+.check { display: grid; grid-template-columns: 5fr 6fr; gap: 56px; align-items: start; }
+.here { background: var(--up); border-radius: 8px; padding: 28px 30px 16px; }
+.here .v { font: 800 24px/1.25 var(--mono); letter-spacing: -.04em; color: var(--text); margin-bottom: 16px; }
+.here ul { list-style: none; } .here li { display: grid; grid-template-columns: 22px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid #3b3d52; font-size: 16px; }
+.here li svg { display: block; width: 20px; height: 20px; color: var(--green); } .here .meh svg { color: var(--yellow); } .here .bad svg { color: var(--red); }
+.here li > :last-child { color: var(--sub); font-size: 15px; }
+.specs > div { display: grid; grid-template-columns: 96px 1fr; gap: 20px; padding: 13px 0; border-bottom: 1px solid #313244; } .specs dt { font-weight: 600; } .specs dd { color: var(--sub); }
+.hosts { list-style: none; columns: 4 200px; column-gap: 32px; margin: 26px 0; font: 14px/2 var(--mono); color: var(--text); } .hosts li { overflow-wrap: anywhere; break-inside: avoid; }
+.faq details { border-bottom: 1px solid #313244; } .faq details:first-of-type { border-top: 1px solid var(--line); }
+.faq summary { display: flex; justify-content: space-between; gap: 24px; padding: 17px 0; font-weight: 600; cursor: pointer; list-style: none; } .faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: 7px 6px 0 0; border: solid var(--sub); border-width: 0 2px 2px 0; transform: rotate(45deg); } .faq details[open] summary::after { transform: translateY(4px) rotate(225deg); }
+.faq summary:hover { color: var(--mauve); } .faq details p { padding: 0 40px 20px 0; max-width: 46rem; }
+.credits { list-style: none; margin: 22px 0 0; max-width: 46rem; } .credits li { padding: 10px 0; border-top: 1px solid #313244; color: var(--sub); }
+.badge { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; margin-top: 34px; font-size: 14px; color: var(--sub); } .badge code { overflow-wrap: anywhere; font-size: 13px; color: var(--sub); } .badge img { image-rendering: pixelated; }
+.last { margin-top: clamp(72px, 9vw, 130px); background: var(--mauve); color: var(--ink); }
+.last > div { max-width: calc(1120px + 2 * var(--pad)); margin: 0 auto; padding: 56px var(--pad); display: flex; flex-wrap: wrap; gap: 24px 40px; align-items: center; justify-content: space-between; }
+.last .btn { background: var(--ink); border-color: var(--ink); color: var(--text); } .last :focus-visible { outline-color: var(--ink); }
+footer { background: var(--deep); font-size: 14.5px; line-height: 1.6; color: #9399b2; }
+footer > div { max-width: calc(1120px + 2 * var(--pad)); margin: 0 auto; padding: 36px var(--pad) 48px; display: flex; flex-wrap: wrap; gap: 24px 56px; justify-content: space-between; } footer p { max-width: 44rem; } footer p + p { margin-top: 8px; } footer nav { display: flex; gap: 22px; color: var(--text); }
+@media (min-width: 1181px) { .band > div { padding-left: 110px; max-width: 1230px; } }
+@media (max-width: 1180px) { .rail { display: none; } }
+@media (max-width: 1000px) {
+.hero { display: block; padding: 44px var(--pad) 40px; min-height: 0; }
+.machine { justify-self: start; width: 118%; margin: 24px 0 0 -7%; }
+.tag { display: none; }
+.bar a:not(.keep) { display: none; }
+.head, .check { grid-template-columns: 1fr; gap: 20px; } .check { gap: 36px; }
+}
+@media (max-width: 640px) {
+.shot { margin-left: -14px; margin-right: -14px; }
+.board > div { grid-template-columns: 1fr auto; gap: 4px 16px; } .board dd:not(.st) { grid-column: 1 / -1; grid-row: 2; }
+.specs > div { grid-template-columns: 1fr; gap: 2px; } .here { padding: 24px 20px 10px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn:active { transform: none; } }
 </style>
 </head>
 <body>
-<a class="skip" href="#main">skip to content</a>
-<nav class="top" aria-label="Page sections">
-  <div class="col">
-    <a class="brand" href="/">rvwasm</a>
-    <div class="links">
-      <a href="#about">about</a>
-      <a href="#how">how</a>
-      <a href="#works">works</a>
-      <a href="#requirements">specs</a>
-      <a href="#network">network</a>
-      <a href="#faq">faq</a>
-      <a href="https://github.com/Pogo-Bash/rvwasm" rel="noopener">source</a>
-    </div>
-  </div>
-</nav>
-
+<a class="skip" href="#main">Skip to content</a>
+<nav class="bar" aria-label="Page"><a class="brand keep" href="/">rvwasm</a><a href="#desktop">How it works</a><a href="#here">Will it run here</a><a href="#faq">Questions</a><a class="keep" href="https://github.com/Pogo-Bash/rvwasm" rel="noopener">Source</a></nav>
 <main id="main">
-<div class="col">
-  <section id="start">
-    <h1>KDE Plasma <span>on the web</span></h1>
-    <p class="lead">a full Linux desktop in one browser tab. rvwasm boots Debian with KDE Plasma on your own computer: Konsole, Dolphin, Kate, <code>apt-get install</code>, sound, GPU drawing and video. nothing is streamed from a server.</p>
-    <a id="go" class="start" href="/desktop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" fill="currentColor"/></svg>Start Plasma</a>
-    <p class="start-sub">one click boots it in this tab. free, no account. the first start downloads the parts of the disk it needs. prefer zero clicks? <a id="go2" href="/desktop">plasmaontheweb.com/desktop</a> boots at once.</p>
-    <p id="compat" class="compat" role="status"></p>
-    <figure class="shot">
-      <img src="/assets/hero-960.webp" srcset="/assets/hero-960.webp 960w, /assets/hero-1920.webp 1920w" sizes="(min-width: 720px) 672px, calc(100vw - 48px)" width="960" height="526" fetchpriority="high" decoding="async" alt="The KDE Plasma desktop running in a browser tab on rvwasm, with Konsole, Kate, Dolphin and System Settings tiled in four windows above the panel.">
-      <figcaption>a real capture: Plasma with Konsole, Kate, Dolphin and System Settings, in a Chrome tab.</figcaption>
-    </figure>
-  </section>
-
-  <section id="about">
-    <h2>what is rvwasm</h2>
-    <p><span class="m">rvwasm is a Linux desktop on the web.</span> it runs Debian (riscv64) with the KDE Plasma desktop inside a single Chrome tab, so you can use KDE Plasma in the browser with nothing to install. there is no remote screen and no virtual machine in a data centre: the machine runs on your computer, inside the page, on your CPU and GPU.</p>
-    <p>the Plasma shell is compiled straight to WebAssembly, so this is a real Plasma web port, not a video of a desktop. the applications are Debian's ordinary riscv64 programs, run through a JIT that translates them to WebAssembly while they run.</p>
-    <p>the project is called rvwasm; Plasma is what it runs. it is real enough to open a terminal, install packages with <code>apt-get</code>, play sound and run Firefox.</p>
-  </section>
-
-  <section id="how">
-    <h2>how it works</h2>
-    <p>the browser tab is the computer. a Linux kernel built for WebAssembly runs in it, and Debian's programs run on that kernel. small services of ours connect the programs to the page, which draws the windows, runs the GPU commands, plays the sound and decodes the video.</p>
-    <div class="diagram">
-      <svg viewBox="0 0 420 460" role="img" aria-labelledby="dg-t dg-d">
-        <title id="dg-t">how rvwasm fits together</title>
-        <desc id="dg-d">Layers from top to bottom: the browser tab provides the display, GPU, video decoder, audio and network. Under it, a Linux kernel compiled to WebAssembly. Under that, the Plasma shell running natively in WebAssembly, and Debian riscv64 programs running through the rv JIT.</desc>
-        <rect x="6" y="6" width="408" height="150" rx="8" fill="#1e1e2e" stroke="#cba6f7" stroke-width="1.2"/>
-        <text class="t" x="18" y="28">YOUR BROWSER TAB = THE HARDWARE</text>
-        <g fill="#181825" stroke="#313244">
-          <rect x="18" y="42" width="118" height="46" rx="6"/><rect x="151" y="42" width="118" height="46" rx="6"/><rect x="284" y="42" width="118" height="46" rx="6"/>
-          <rect x="18" y="98" width="190" height="46" rx="6"/><rect x="220" y="98" width="182" height="46" rx="6"/>
-        </g>
-        <text x="28" y="62">display</text><text class="s" x="28" y="78">WebGL canvas</text>
-        <text x="161" y="62">gpu</text><text class="s" x="161" y="78">WebGL2 / WebGPU</text>
-        <text x="294" y="62">video</text><text class="s" x="294" y="78">WebCodecs</text>
-        <text x="28" y="118">audio</text><text class="s" x="28" y="134">AudioWorklet</text>
-        <text x="230" y="118">network</text><text class="s" x="230" y="134">WebSocket to rvRelay</text>
-        <path d="M210 162v20m-5-6l5 7 5-7" stroke="#cba6f7" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-        <text class="s" x="224" y="177">one block of shared memory</text>
-        <rect x="6" y="190" width="408" height="76" rx="8" fill="#1e1e2e" stroke="#45475a" stroke-width="1.2"/>
-        <text class="t" x="18" y="212">LINUX KERNEL, COMPILED TO WEBASSEMBLY</text>
-        <text class="s" x="18" y="232">linux-wasm: no MMU, each process a Web Worker</text>
-        <text class="s" x="18" y="250">window, gpu, sound and video services in JS</text>
-        <path d="M105 272v20m-5-6l5 7 5-7M315 272v20m-5-6l5 7 5-7" stroke="#cba6f7" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-        <rect x="6" y="300" width="200" height="150" rx="8" fill="#1e1e2e" stroke="#a6e3a1" stroke-width="1.2"/>
-        <text class="t" x="18" y="322" style="fill:#a6e3a1">NATIVE WEBASSEMBLY</text>
-        <text x="18" y="346">Plasma desktop</text>
-        <text class="s" x="18" y="368">plasmashell, panel,</text>
-        <text class="s" x="18" y="384">launcher, widgets</text>
-        <text class="s" x="18" y="400">Qt 6 + KDE Frameworks</text>
-        <text class="s" x="18" y="416">compiled to WebAssembly</text>
-        <text class="s" x="18" y="432">no emulation: stays fast</text>
-        <rect x="214" y="300" width="200" height="150" rx="8" fill="#1e1e2e" stroke="#cba6f7" stroke-width="1.2"/>
-        <text class="t" x="226" y="322">DEBIAN + RV JIT</text>
-        <text x="226" y="346">Konsole, Dolphin,</text>
-        <text x="226" y="362">Kate, Settings...</text>
-        <text class="s" x="226" y="386">unmodified riscv64</text>
-        <text class="s" x="226" y="402">programs, translated</text>
-        <text class="s" x="226" y="418">to WebAssembly as</text>
-        <text class="s" x="226" y="434">they run</text>
-      </svg>
-    </div>
-    <ul class="bul">
-      <li><span class="m">kernel:</span> Joel Severin's <a href="https://github.com/joelseverin/linux-wasm" rel="noopener">linux-wasm</a>, Linux compiled to 64-bit WebAssembly, with our patches. each process is a Web Worker sharing one memory.</li>
-      <li><span class="m">the jit, rv:</span> runs Debian's unmodified riscv64 binaries by turning hot code into WebAssembly, which the browser compiles to machine code. RISC-V is simple and regular, so it translates cheaply.</li>
-      <li><span class="m">native desktop:</span> the Plasma shell skips emulation entirely, so the panel, menus and windows stay responsive.</li>
-      <li><span class="m">disks:</span> the system disk is fetched in 1 MiB pieces as the machine reads them and kept in your browser. your changes and home folder never leave it.</li>
-      <li><span class="m">the server</span> only hands out those files and rvRelay, a restricted network relay. it does not run your desktop.</li>
-    </ul>
-  </section>
-
-  <section id="works">
-    <h2>what works</h2>
-    <p>a Debian riscv64 system with the full KDE desktop, not a demo window.</p>
-    <div class="stack" style="margin-top:1rem">
-      <div class="item"><h3>plasma and apps</h3><p>the Plasma 6 desktop with panel, launcher and system tray, plus Konsole, Dolphin, Kate, System Settings, Firefox ESR and Chromium.</p><div class="tags"><span class="tag ok">works</span><span class="tag">Qt 6</span><span class="tag">KDE Frameworks 6</span></div></div>
-      <div class="item"><h3>apt and packages</h3><p><code>apt-get install</code> reaches Debian's riscv64 archive. <code>pip</code>, <code>npm</code>, <code>cargo</code> and <code>git clone</code> from GitHub work too.</p><div class="tags"><span class="tag ok">works</span><span class="tag">through rvRelay</span></div></div>
-      <div class="item"><h3>audio</h3><p>the kernel has a sound card; PulseAudio plays through an AudioWorklet to your speakers. Chrome needs one click on the page first.</p><div class="tags"><span class="tag ok">works</span><span class="tag">PulseAudio</span><span class="tag">AudioWorklet</span></div></div>
-      <div class="item"><h3>gpu</h3><p>programs draw with OpenGL through Mesa, and the commands run on your real GPU through WebGL2, or WebGPU with <code>?exec=webgpu</code>.</p><div class="tags"><span class="tag ok">works</span><span class="tag">WebGL2</span><span class="tag">WebGPU</span></div></div>
-      <div class="item"><h3>video</h3><p>players hand compressed video to the page, which decodes it with WebCodecs on your hardware decoder (H.264, HEVC, VP8, VP9, AV1). showing the picture in the player's window is still being finished.</p><div class="tags"><span class="tag wip">in progress</span><span class="tag">WebCodecs</span></div></div>
-      <div class="item"><h3>your files</h3><p>the home folder and every change are kept in your browser's private storage, so a second visit picks up where you left off.</p><div class="tags"><span class="tag ok">works</span><span class="tag">stays in your browser</span></div></div>
-    </div>
-    <p class="small" style="margin-top:1rem;color:var(--o1)">known limits: no <code>fork()</code> (programs use <code>vfork</code>), no systemd, slower in Firefox than in Chrome, and programs under the JIT run slower than natively.</p>
-  </section>
-
-  <section id="requirements">
-    <h2>requirements</h2>
-    <p>rvwasm runs on your computer, so your computer sets the speed. <span class="m">per-core speed matters most:</span> the JIT and the desktop are mostly single-threaded per task.</p>
-    <dl class="specs">
-      <div><dt>browser</dt><dd><strong>current desktop Chrome</strong>, Edge or Brave. Firefox works, more slowly. Safari, phones and tablets are not supported.</dd></div>
-      <div><dt>cpu</dt><dd><strong>fast single-core performance</strong>: Apple M1 or newer, a recent Intel Core or AMD Ryzen, at least 4 cores (8 or more is better).</dd></div>
-      <div><dt>memory</dt><dd><strong>16 GB of RAM</strong> recommended. the tab uses 4 to 8 GB with the desktop; 8 GB works for a light session.</dd></div>
-      <div><dt>disk</dt><dd>about 5 GB free for the browser's copy of the system disk.</dd></div>
-      <div><dt>gpu</dt><dd>any GPU with WebGL2. WebGPU is better for <code>?exec=webgpu</code>.</dd></div>
-    </dl>
-    <p class="small" style="margin-top:.75rem;color:var(--o1)">low-power laptops and Chromebooks boot it, but heavy programs such as Firefox, Chromium and compilers will be slow there.</p>
-  </section>
-
-  <section id="network">
-    <h2>network allowlist</h2>
-    <p>the machine reaches the internet only through rvRelay, our network relay, and this public relay is <span class="m">restricted on purpose</span> so the demo cannot be used for spam or scanning. DNS answers only for allowlisted domains, connections go only to the addresses those names resolved to, on ports 80 and 443, with per-visitor limits.</p>
-    <p>the allowlist covers installing software, KDE Get New Stuff and weather widgets:</p>
-    <div class="domains"><code>deb.debian.org</code><code>security.debian.org</code><code>debian.map.fastly.net</code><code>pypi.org</code><code>files.pythonhosted.org</code><code>registry.npmjs.org</code><code>github.com</code><code>codeload.github.com</code><code>objects.githubusercontent.com</code><code>release-assets.githubusercontent.com</code><code>raw.githubusercontent.com</code><code>crates.io</code><code>static.crates.io</code><code>index.crates.io</code><code>kde.org</code><code>kde-look.org</code><code>pling.com</code><code>digitaloceanspaces.com</code><code>ip-api.com</code><code>open-meteo.com</code><code>nominatim.openstreetmap.org</code><code>sunrise-sunset.org</code></div>
-    <p>so <code>apt-get install</code>, <code>pip install</code>, <code>npm install</code> and <code>git clone</code> from GitHub (and its download hosts) work, and so do KDE Get New Stuff and widgets that call the weather services listed. general web browsing from inside the machine does not, and neither do mail, SSH or other ports.</p>
-  </section>
-
-  <section id="faq">
-    <h2>faq</h2>
-    <details open><summary>What is rvwasm?</summary><div><p>rvwasm is a Linux desktop that runs inside a browser tab. It boots Debian (riscv64) with KDE Plasma on linux-wasm, a Linux kernel compiled to WebAssembly, and runs Debian's programs through our own riscv64-to-WebAssembly JIT. rvwasm is the project; Plasma is what it runs.</p></div></details>
-    <details><summary>Is this really KDE Plasma running in the browser?</summary><div><p>Yes. The desktop shell (plasmashell, built on Qt 6.8, KDE Frameworks 6 and Plasma 6.3) is compiled straight to WebAssembly and runs natively in your tab, so it is a web port of the Plasma desktop. Applications such as Konsole, Dolphin, Kate and System Settings are Debian's own riscv64 builds, run through the JIT.</p></div></details>
-    <details><summary>Is the desktop streamed from a server, like a remote desktop?</summary><div><p>No. Nothing is streamed. The machine runs on your own computer, inside the page, using your CPU, GPU, sound output and hardware video decoder. The server only hands out files and, optionally, rvRelay, a restricted network relay.</p></div></details>
-    <details><summary>Is it free? Do I need an account?</summary><div><p>It is free to use and needs no account and no installation: open the page and click Start Plasma.</p></div></details>
-    <details><summary>Is this official KDE software?</summary><div><p>No. This is an unofficial project and is not affiliated with or endorsed by KDE e.V. KDE and Plasma are trademarks of KDE e.V. The desktop it runs is KDE's free software.</p></div></details>
-    <details><summary>Which browsers and computers does it work on?</summary><div><p>Current desktop Chrome, Edge or Brave. Firefox works too but is slower. Safari, phones and tablets are not supported. A computer with fast single-core performance (Apple M1 or newer, a recent Intel Core or AMD Ryzen) and 16 GB of RAM is recommended; the tab uses 4 to 8 GB with the desktop. About 5 GB of free disk space is used for the browser's copy of the system disk.</p></div></details>
-    <details><summary>Why does the first start take a while?</summary><div><p>The system disk is fetched in 1 MiB pieces as the machine reads them and is kept in your browser, so the first visit downloads the parts it uses (hundreds of megabytes up to a few gigabytes). Later visits start from what is already stored.</p></div></details>
-    <details><summary>Can I install software with apt-get?</summary><div><p>Yes. <code>apt-get install</code> works through rvRelay, the network relay, as do <code>pip install</code>, <code>npm install</code>, <code>cargo</code> and <code>git clone</code> from GitHub. rvRelay only allows a short list of domains, so general web browsing from inside the machine does not work.</p></div></details>
-    <details><summary>Can I browse the web inside the desktop?</summary><div><p>Not on the public site. Firefox and Chromium are installed, but the machine can only reach the allowlisted domains (Debian's archive, PyPI, npm, GitHub, crates.io, the KDE Store and a few weather services), on ports 80 and 443.</p></div></details>
-    <details><summary>Are my files saved?</summary><div><p>Your home folder and everything you change on the disk are stored in your own browser, in its Origin Private File System, and never on the server. They stay until you clear this site's data.</p></div></details>
-    <details><summary>How fast is a Linux desktop in a browser tab?</summary><div><p>The Plasma shell, the GPU, sound and video paths run at close to native speed in WebAssembly. Debian's riscv64 programs run through the JIT, which is several times faster than other WebAssembly emulators but slower than native, so heavy programs such as Firefox, Chromium and compilers feel slow on a low-power laptop.</p></div></details>
-  </section>
-
-  <section id="made">
-    <h2>how it was made</h2>
-    <p>rvwasm was designed, directed and tested by Swap and largely written by <a href="https://www.anthropic.com/claude" rel="noopener">Claude</a>, Anthropic's AI model, through <a href="https://claude.com/claude-code" rel="noopener">Claude Code</a>. Claude was the tool used to build it; it is not part of what runs here and is not free software.</p>
-  </section>
-
-  <section id="credits">
-    <h2>credits</h2>
-    <p>rvwasm stands on a lot of free software.</p>
-    <ul class="bul">
-      <li><a href="https://github.com/joelseverin/linux-wasm" rel="noopener">linux-wasm</a> by Joel Severin: the Linux kernel compiled to WebAssembly that everything runs on.</li>
-      <li><a href="https://www.debian.org/" rel="noopener">Debian</a>: the riscv64 system, its packages and its archive.</li>
-      <li><a href="https://kde.org/" rel="noopener">KDE</a>: Plasma, KDE Frameworks, Konsole, Dolphin, Kate and System Settings.</li>
-      <li>Qt, Mesa and virglrenderer, PulseAudio, mpv and libva, BusyBox, musl and LLVM.</li>
-    </ul>
-    <div class="button88">
-      <a href="https://plasmaontheweb.com/" aria-label="rvwasm, KDE Plasma on the web"><img src="/assets/button-88x31.png" width="88" height="31" alt="rvwasm: plasma on the web"></a>
-      <div class="xs dim" style="flex:1;min-width:14rem">link to us:<code>&lt;a href="https://plasmaontheweb.com/"&gt;&lt;img src="https://plasmaontheweb.com/assets/button-88x31.png" width="88" height="31" alt="rvwasm"&gt;&lt;/a&gt;</code></div>
-    </div>
-  </section>
-</div>
-</main>
-
-<footer>
-  <div class="col">
-    <p class="legal">Unofficial project. Not affiliated with or endorsed by KDE e.V. KDE&reg; and Plasma&trade; are trademarks of KDE e.V.</p>
-    <p>rvwasm runs KDE's Plasma and Debian's software in your browser; the rvwasm name and logo are this project's own. Debian is a registered trademark of Software in the Public Interest, Inc. Linux is a trademark of Linus Torvalds.</p>
-    <p><a href="/desktop">boot directly</a> &middot; <a href="#faq">faq</a> &middot; <a href="https://github.com/Pogo-Bash/rvwasm" rel="noopener">source on github</a> &middot; made by Swap</p>
+<header class="hero">
+  <div>
+    <h1>A whole Linux desktop in one tab</h1>
+    <p class="lede">rvwasm boots Debian with KDE Plasma inside this page, on your own processor and graphics card. Nothing is streamed from a server.</p>
+    <div class="do"><a class="btn go" href="/desktop">Start Plasma</a><a class="btn" href="#desktop">See how it works</a></div>
+    <p class="fine">Free, no account. The first start downloads about 190 MB.</p>
+    <p class="compat" id="compat" role="status"></p>
   </div>
-</footer>
+  <div class="machine">
+    <picture><source type="image/avif" srcset="/assets/machine-hero-900.avif 900w, /assets/machine-hero-1500.avif 1500w, /assets/machine-hero-2300.avif 2300w" sizes="(max-width: 1000px) 112vw, 62vw"><img src="/assets/machine-hero-1500.webp" srcset="/assets/machine-hero-900.webp 900w, /assets/machine-hero-1500.webp 1500w, /assets/machine-hero-2300.webp 2300w" sizes="(max-width: 1000px) 112vw, 62vw" width="2300" height="1900" fetchpriority="high" decoding="async" alt="The machine taken apart into four floating layers. From the top: the KDE Plasma desktop with three windows, the disk as thousands of small tiles, the running programs as named blocks, and the kernel as a chip on a circuit board."></picture>
+    <a class="tag t1" href="#desktop"><b>Desktop</b>KDE Plasma 6.3, compiled to WebAssembly</a>
+    <a class="tag t2" href="#disk"><b>Disk</b>Arrives in 1 MB pieces and stays in your browser</a>
+    <a class="tag t3" href="#programs"><b>Programs</b>Each one is a Web Worker</a>
+    <a class="tag t4" href="#kernel"><b>Kernel</b>Linux 7.0, compiled to WebAssembly</a>
+  </div>
+</header>
 
+<div class="layers">
+  <nav class="rail" aria-label="Layers"><ol><li><a href="#desktop">Desktop</a></li><li><a href="#disk">Disk</a></li><li><a href="#programs">Programs</a></li><li><a href="#kernel">Kernel</a></li></ol></nav>
+  <section class="band" id="desktop"><div>
+    <div class="head"><h2>The desktop is really Plasma</h2><p>This is KDE’s own shell and its own apps, built for WebAssembly. Every window here was captured from the running machine.</p></div>
+    <div class="shot"><picture><source type="image/avif" srcset="/assets/machine-desktop-800.avif 800w, /assets/machine-desktop-1300.avif 1300w, /assets/machine-desktop-2000.avif 2000w" sizes="(max-width: 1180px) 94vw, 1120px"><img src="/assets/machine-desktop-1300.webp" srcset="/assets/machine-desktop-800.webp 800w, /assets/machine-desktop-1300.webp 1300w, /assets/machine-desktop-2000.webp 2000w" sizes="(max-width: 1180px) 94vw, 1120px" width="1866" height="1140" loading="lazy" decoding="async" alt="The desktop pulled apart: the wallpaper at the bottom, the panel above it, then System Settings, Dolphin and Konsole, each window on its own pane."></picture></div>
+    <dl class="facts"><div><dt>Built for the browser</dt><dd>The Plasma shell, Konsole, Dolphin, Kate, System Settings, Okular, Gwenview and Ark run as WebAssembly, with no emulation.</dd></div><div><dt>Put together on your GPU</dt><dd>Each window is a separate surface. Your graphics card stacks them, the way a normal desktop does.</dd></div><div><dt>Yours to change</dt><dd>Install a Global Theme from the KDE Store, move the panel, add widgets. It is still there next time.</dd></div></dl>
+  </div></section>
+  <section class="band" id="disk"><div>
+    <div class="head"><h2>The disk arrives as you use it</h2><p>Debian’s disk is cut into 1 MB pieces. This is the real map: one tile for each of the 3,914 pieces that hold something, in order.</p></div>
+    <div class="shot"><picture><source type="image/avif" srcset="/assets/machine-disk-800.avif 800w, /assets/machine-disk-1300.avif 1300w, /assets/machine-disk-2000.avif 2000w" sizes="(max-width: 1180px) 94vw, 1120px"><img src="/assets/machine-disk-1300.webp" srcset="/assets/machine-disk-800.webp 800w, /assets/machine-disk-1300.webp 1300w, /assets/machine-disk-2000.webp 2000w" sizes="(max-width: 1180px) 94vw, 1120px" width="1864" height="1181" loading="lazy" decoding="async" alt="A map of the disk made of 3,914 small tiles. 450 orange tiles, in long streaks, are the pieces a start reads; more orange pieces are flying in from the right."></picture></div>
+    <ul class="key"><li><i style="--c:var(--peach)"></i>read by a start: 550</li><li><i style="--c:#6c6a96"></i>fetched when something needs it</li><li><i style="--c:var(--yellow)"></i>on its way</li></ul>
+    <dl class="facts"><div><dt>Kept on your computer</dt><dd>A piece is downloaded once and stays in this browser, so the second start skips most of the wait.</dd></div><div><dt>Your changes stay too</dt><dd>Your home folder and everything you install are written to the browser’s private storage, never to our server.</dd></div><div><dt>Cleared by you</dt><dd>Clearing this site’s data in your browser wipes the machine. Set aside about 5 GB.</dd></div></dl>
+  </div></section>
+  <section class="band" id="programs"><div>
+    <div class="head"><h2>Every program is a worker</h2><p>These are the main programs running a moment after opening Konsole and Dolphin. The taller the block, the more processor time it had used.</p></div>
+    <div class="shot"><picture><source type="image/avif" srcset="/assets/machine-programs-800.avif 800w, /assets/machine-programs-1300.avif 1300w, /assets/machine-programs-2000.avif 2000w" sizes="(max-width: 1180px) 94vw, 1120px"><img src="/assets/machine-programs-1300.webp" srcset="/assets/machine-programs-800.webp 800w, /assets/machine-programs-1300.webp 1300w, /assets/machine-programs-2000.webp 2000w" sizes="(max-width: 1180px) 94vw, 1120px" width="1829" height="1046" loading="lazy" decoding="async" alt="Twelve named blocks on a dark plate: plasmashell, dolphin, konsole, wlserver, rvgpu, sh and init in blue; kded6, kactivitymanagerd, dbus-daemon, pulseaudio and bash in orange. Small tiles behind them are kernel threads."></picture></div>
+    <ul class="key"><li><i style="--c:var(--blue)"></i>native WebAssembly</li><li><i style="--c:var(--peach)"></i>Debian, translated by rv</li><li><i style="--c:#585b70"></i>the kernel’s own 129 threads</li></ul>
+    <dl class="facts"><div><dt>Blue: native</dt><dd>Compiled to WebAssembly ahead of time. The browser turns it straight into machine code.</dd></div><div><dt>Orange: translated</dt><dd>Debian’s ordinary riscv64 programs. Our JIT, rv, turns the busy parts into WebAssembly while they run. It is slower than native.</dd></div><div><dt>Real processes</dt><dd>Each one runs in its own Web Worker, on whichever core is free. The dots on a block are its threads.</dd></div></dl>
+  </div></section>
+  <section class="band" id="kernel"><div>
+    <div class="head"><h2>The browser is the hardware</h2><p>At the bottom is Linux itself, compiled to WebAssembly. Where a PC has chips, this machine has parts of your browser.</p></div>
+    <div class="shot"><picture><source type="image/avif" srcset="/assets/machine-kernel-800.avif 800w, /assets/machine-kernel-1300.avif 1300w, /assets/machine-kernel-2000.avif 2000w" sizes="(max-width: 1180px) 94vw, 1120px"><img src="/assets/machine-kernel-1300.webp" srcset="/assets/machine-kernel-800.webp 800w, /assets/machine-kernel-1300.webp 1300w, /assets/machine-kernel-2000.webp 2000w" sizes="(max-width: 1180px) 94vw, 1120px" width="1808" height="1122" loading="lazy" decoding="async" alt="A circuit board. In the middle a chip marked Linux 7.0, wasm64. On the right four shared memory chips. On the left a display, a gpu with cooling fins, a video decoder and a speaker, and behind them a network port."></picture></div>
+    <dl class="facts"><div><dt>Display and GPU</dt><dd>A canvas on the page. Programs draw with OpenGL through Mesa, and WebGL2 runs it on your graphics card. WebGPU is there to try.</dd></div><div><dt>Video and sound</dt><dd>Your hardware video decoder, through WebCodecs, and your speakers, through an AudioWorklet.</dd></div><div><dt>Memory</dt><dd>One block of memory that every program and the kernel share.</dd></div><div><dt>Network</dt><dd>rvRelay, our small relay. It only reaches a short list of sites.</dd></div></dl>
+  </div></section>
+</div>
+
+<section class="part" id="works">
+  <h2>What works today</h2>
+  <dl class="board">
+    <div><dt>Plasma and apps</dt><dd>The Plasma 6 desktop with panel, launcher and system tray, the main KDE apps, Firefox ESR and Chromium.</dd><dd class="st">Works</dd></div>
+    <div><dt>Packages</dt><dd><code>apt-get install</code> from Debian’s riscv64 archive. <code>pip</code>, <code>npm</code>, <code>cargo</code> and <code>git clone</code> from GitHub too.</dd><dd class="st">Works</dd></div>
+    <div><dt>Sound</dt><dd>PulseAudio plays through your speakers, after one click on the page.</dd><dd class="st">Works</dd></div>
+    <div><dt>3D graphics</dt><dd>OpenGL on your real GPU through WebGL2, or WebGPU with <code>?exec=webgpu</code>.</dd><dd class="st">Works</dd></div>
+    <div><dt>Themes</dt><dd>Global Themes from the KDE Store. Other store categories are untested.</dd><dd class="st">Works</dd></div>
+    <div><dt>Video</dt><dd>H.264, HEVC, VP8, VP9 and AV1 decode in hardware. Showing the picture in the player’s window is still being finished.</dd><dd class="st half">In progress</dd></div>
+    <div><dt>Missing</dt><dd>No <code>fork()</code> (programs use <code>vfork</code>) and no systemd.</dd><dd class="st no">Not yet</dd></div>
+  </dl>
+</section>
+
+<section class="part" id="here">
+  <h2>Will it run here?</h2>
+  <div class="check">
+    <div class="here">
+      <p class="v" id="verdict">Checking this browser.</p>
+      <ul>
+        <li id="c-shared"><span></span><span>Shared memory</span><span></span></li>
+        <li id="c-wasm"><span></span><span>64-bit WebAssembly</span><span></span></li>
+        <li id="c-files"><span></span><span>Private file system</span><span></span></li>
+        <li id="c-gl"><span></span><span>Graphics</span><span></span></li>
+        <li id="c-cpu"><span></span><span>Processor</span><span></span></li>
+        <li id="c-mem"><span></span><span>Memory</span><span></span></li>
+        <li id="c-disk"><span></span><span>Storage</span><span></span></li>
+      </ul>
+    </div>
+    <dl class="specs">
+      <div><dt>Browser</dt><dd>Current desktop Chrome, Edge or Brave. Firefox works, more slowly. Safari, phones and tablets are not supported.</dd></div>
+      <div><dt>Processor</dt><dd>Fast single cores matter most: Apple M1 or newer, a recent Intel Core or AMD Ryzen. At least 4 cores, better 8.</dd></div>
+      <div><dt>Memory</dt><dd>16 GB recommended. The tab uses 4 to 8 GB with the desktop; 8 GB is enough for a light session.</dd></div>
+      <div><dt>Disk</dt><dd>About 5 GB free.</dd></div>
+      <div><dt>Laptops</dt><dd>Low-power laptops and Chromebooks boot it, but Firefox, Chromium and compilers will be slow there.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="part" id="network">
+  <h2>Which sites it can reach</h2>
+  <p>The machine goes online only through rvRelay. The public one is restricted on purpose, so it cannot be used for spam or scanning: these 22 domains, on ports 80 and 443, with limits per visitor.</p>
+  <ul class="hosts"><li>deb.debian.org</li><li>security.debian.org</li><li>debian.map.fastly.net</li><li>pypi.org</li><li>files.pythonhosted.org</li><li>registry.npmjs.org</li><li>github.com</li><li>codeload.github.com</li><li>objects.githubusercontent.com</li><li>release-assets.githubusercontent.com</li><li>raw.githubusercontent.com</li><li>crates.io</li><li>static.crates.io</li><li>index.crates.io</li><li>kde.org</li><li>kde-look.org</li><li>pling.com</li><li>digitaloceanspaces.com</li><li>ip-api.com</li><li>open-meteo.com</li><li>nominatim.openstreetmap.org</li><li>sunrise-sunset.org</li></ul>
+  <p>That covers installing packages, cloning from GitHub, the KDE Store and a few weather widgets. General web browsing from inside the machine does not work, and neither do mail or SSH.</p>
+</section>
+
+<section class="part faq" id="faq">
+  <h2>Questions</h2>
+<details open><summary>What is rvwasm?</summary><p>rvwasm is a Linux desktop that runs inside a browser tab. It boots Debian (riscv64) with KDE Plasma on linux-wasm, a Linux kernel compiled to WebAssembly. The Plasma shell and the main KDE apps run natively as WebAssembly, and Debian's other programs run through our own riscv64-to-WebAssembly JIT. rvwasm is the project; Plasma is what it runs.</p></details>
+<details><summary>Is this really KDE Plasma running in the browser?</summary><p>Yes. The desktop shell (plasmashell, built on Qt 6.8, KDE Frameworks 6 and Plasma 6.3) is compiled straight to WebAssembly and runs natively in your tab, so it is a web port of the Plasma desktop. Konsole, Dolphin, Kate, System Settings, Okular, Gwenview and Ark are compiled to WebAssembly too. Other applications, such as Firefox and Chromium, are Debian's own riscv64 builds, run through the JIT.</p></details>
+<details><summary>Is the desktop streamed from a server, like a remote desktop?</summary><p>No. Nothing is streamed. The machine runs on your own computer, inside the page, using your CPU, GPU, sound output and hardware video decoder. The server only hands out files and, optionally, rvRelay, a restricted network relay.</p></details>
+<details><summary>Is it free? Do I need an account?</summary><p>It is free to use and needs no account and no installation: open the page and click Start Plasma.</p></details>
+<details><summary>Is this official KDE software?</summary><p>No. This is an unofficial project and is not affiliated with or endorsed by KDE e.V. KDE and Plasma are trademarks of KDE e.V. The desktop it runs is KDE's free software.</p></details>
+<details><summary>Which browsers and computers does it work on?</summary><p>Current desktop Chrome, Edge or Brave. Firefox works too but is slower. Safari, phones and tablets are not supported. A computer with fast single-core performance (Apple M1 or newer, a recent Intel Core or AMD Ryzen) and 16 GB of RAM is recommended; the tab uses 4 to 8 GB with the desktop. About 5 GB of free disk space is used for the browser's copy of the system disk.</p></details>
+<details><summary>Why does the first start take longer?</summary><p>The system disk is fetched in 1 MiB pieces, compressed, and kept in your browser. A first start needs about 190 MiB before the desktop is up, and programs fetch their own parts when you first open them. Later visits start from what is already stored.</p></details>
+<details><summary>Can I install software with apt-get?</summary><p>Yes. <code>apt-get install</code> works through rvRelay, the network relay, as do <code>pip install</code>, <code>npm install</code>, <code>cargo</code> and <code>git clone</code> from GitHub. rvRelay only allows a short list of domains, so general web browsing from inside the machine does not work.</p></details>
+<details><summary>Can I browse the web inside the desktop?</summary><p>Not on the public site. Firefox and Chromium are installed, but the machine can only reach the allowlisted domains (Debian's archive, PyPI, npm, GitHub, crates.io, the KDE Store and a few weather services), on ports 80 and 443.</p></details>
+<details><summary>Are my files saved?</summary><p>Your home folder and everything you change on the disk are stored in your own browser, in its Origin Private File System, and never on the server. They stay until you clear this site's data.</p></details>
+<details><summary>How fast is a Linux desktop in a browser tab?</summary><p>The Plasma shell and the main KDE apps are WebAssembly and skip the JIT, so they stay responsive. Debian's riscv64 programs run through the JIT, which is much slower than native, so heavy programs such as Firefox, Chromium and compilers feel slow on a low-power laptop.</p></details>
+</section>
+
+<section class="part" id="made">
+  <h2>Who made it</h2>
+  <p>rvwasm was designed, directed and tested by <a href="https://swapdoesbioandis-a.dev" rel="noopener">Swap</a> and largely written by <a href="https://www.anthropic.com/claude" rel="noopener">Claude</a>, Anthropic’s AI model, through <a href="https://claude.com/claude-code" rel="noopener">Claude Code</a>. Claude was the tool used to build it; it is not part of what runs here and is not free software.</p>
+  <p>It stands on a lot of free software:</p>
+  <ul class="credits">
+    <li><a href="https://github.com/joelseverin/linux-wasm" rel="noopener">linux-wasm</a> by Joel Severin: the Linux kernel compiled to WebAssembly that everything runs on.</li>
+    <li><a href="https://www.debian.org/" rel="noopener">Debian</a>: the riscv64 system, its packages and its archive.</li>
+    <li><a href="https://kde.org/" rel="noopener">KDE</a>: Plasma, KDE Frameworks and the apps.</li>
+    <li>Qt, Mesa and virglrenderer, PulseAudio, mpv and libva, BusyBox, musl and LLVM.</li>
+    <li>This page: <a href="https://catppuccin.com/" rel="noopener">Catppuccin</a> colours, JetBrains Mono and Inter.</li>
+  </ul>
+  <div class="badge"><a href="https://plasmaontheweb.com/" aria-label="rvwasm, KDE Plasma on the web"><img src="/assets/button-88x31.png" width="88" height="31" alt="rvwasm: plasma on the web" loading="lazy"></a><span>Link to us:</span><code>&lt;a href="https://plasmaontheweb.com/"&gt;&lt;img src="https://plasmaontheweb.com/assets/button-88x31.png" width="88" height="31" alt="rvwasm"&gt;&lt;/a&gt;</code></div>
+</section>
+
+<section class="last"><div><h2>Ready when you are</h2><a class="btn" href="/desktop">Start Plasma</a></div></section>
+</main>
+<footer><div>
+  <div><p>Unofficial project. Not affiliated with or endorsed by KDE e.V. KDE&reg; and Plasma&trade; are trademarks of KDE e.V.</p>
+  <p>rvwasm runs KDE’s Plasma and Debian’s software in your browser; the rvwasm name and logo are this project’s own. Debian is a registered trademark of Software in the Public Interest, Inc. Linux is a trademark of Linus Torvalds.</p></div>
+  <nav aria-label="More"><a href="/probe">Browser probe</a><a href="https://github.com/Pogo-Bash/rvwasm" rel="noopener">Source</a></nav>
+</div></footer>
 <script>
 (function () {
-  // the nav link of the section in view turns mauve
-  var links = document.querySelectorAll(".links a"), secs = [];
-  links.forEach(function (a) { var h = a.getAttribute("href"); var s = h.charAt(0) == "#" ? document.querySelector(h) : null; if (s) secs.push([s, a]); });  // (an address like https://... is not a selector: it threw, and stopped the rest of this script)
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+
+  // the layer in view, in the rail
+  var links = [].slice.call(document.querySelectorAll(".rail a")), secs = [];
+  links.forEach(function (a) { var h = a.getAttribute("href"), s = h.charAt(0) === "#" ? document.querySelector(h) : null; if (s) secs.push([s, a]); });
   if ("IntersectionObserver" in window) {
     var io = new IntersectionObserver(function (es) {
-      es.forEach(function (e) { if (e.isIntersecting) { links.forEach(function (l) { l.removeAttribute("aria-current"); }); secs.forEach(function (p) { if (p[0] === e.target) p[1].setAttribute("aria-current", "true"); }); } });
-    }, { rootMargin: "-20% 0px -70% 0px" });
+      es.forEach(function (e) {
+        var p = secs.find(function (x) { return x[0] === e.target; });
+        if (e.isIntersecting) { links.forEach(function (l) { l.removeAttribute("aria-current"); }); p[1].setAttribute("aria-current", "true"); }
+        else p[1].removeAttribute("aria-current");
+      });
+    }, { rootMargin: "-50% 0px -50% 0px" });
     secs.forEach(function (p) { io.observe(p[0]); });
   }
-  var go = document.getElementById("go"), go2 = document.getElementById("go2"), note = document.getElementById("compat");
-  // Switches in this address (?mem=, ?autostart=0 ...) carry over to the machine.
-  if (location.search) { go.href += location.search; go2.href += location.search; }
-  var ua = navigator.userAgent, issues = [];
-  // what the machine needs, asked of the browser (not of its name): shared memory, 64-bit WebAssembly memory, the private file system
-  var wasm64 = false;
-  try {
-    // (a module that imports a shared 64-bit memory: the engine either accepts it or not)
-    wasm64 = WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,2,18,1,3,101,110,118,6,109,101,109,111,114,121,2,7,0,128,128,16]));
-  } catch (e) {}
-  var chromium = /Chrome\//.test(ua) && !/Android|Mobile|CriOS/.test(ua);
-  if (/Android|Mobile|CriOS|FxiOS|iPhone|iPad/.test(ua)) {
-    issues.push("phones and tablets are not supported: rvwasm needs a desktop browser. you can still try it.");
-  } else if (typeof SharedArrayBuffer === "undefined" || self.crossOriginIsolated === false) {
-    issues.push("this page is not cross-origin isolated here, which the machine needs for shared memory. open it over HTTPS in a current desktop browser.");
-  } else if (!wasm64 || !(navigator.storage && navigator.storage.getDirectory)) {
-    issues.push("this browser lacks 64-bit WebAssembly memory or the private file system. /probe says exactly what.");
-  } else if (/Firefox\//.test(ua)) {
-    issues.push("Firefox works here but is slower than Chrome, Edge or Brave. if it does not start, /probe says why.");
-  } else if (!chromium) {
-    issues.push("this browser is not tested: Chrome, Edge or Brave is. if it does not start, /probe says why.");
-  }
-  if ((navigator.deviceMemory && navigator.deviceMemory < 4) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency < 4)) {
-    issues.push("this computer looks small (under 4 cores or 4 GB). it may boot, but slowly.");
-  }
-  if (issues.length) { note.textContent = issues.join(" "); note.className = "compat on"; }
-})();
-</script>
-<div class="wn" id="wn" role="dialog" aria-modal="true" aria-labelledby="wn-title" hidden>
-  <div class="wn-box">
-    <h2 id="wn-title">what's new</h2>
-    <p>Much faster first visits. The desktop now needs about 190 MiB of downloads before it appears, instead of over 1.1 GiB: the disk's pieces travel compressed, and only what the boot actually reads is fetched first. The desktop and your first app are up sooner on slow connections, and a return visit no longer downloads the kernel and the boot image again. Every piece is checked against its hash, and Debian programs read and write files faster because system calls cost less.</p>
-    <label class="wn-opt"><input type="checkbox" id="wn-never"> Don't show this again</label>
-    <button type="button" class="wn-close" id="wn-ok">Close</button>
-  </div>
-</div>
 
-<script>
-(function () {
-  // "what's new": once per update (KEY changes with the text); a failure anywhere leaves the page as it was
-  try {
-    var KEY = "rv-whatsnew-2026-11-11", box = document.getElementById("wn");
-    if (!box) return;
-    try { if (localStorage.getItem(KEY)) return; } catch (e) {}
-    var never = document.getElementById("wn-never"), ok = document.getElementById("wn-ok"), back = document.activeElement, rest = document.querySelectorAll(".skip, nav.top, main, footer");
-    function close() {
-      try { if (never.checked) localStorage.setItem(KEY, "1"); } catch (e) {}
-      box.hidden = true;
-      for (var i = 0; i < rest.length; i++) { try { rest[i].inert = false; } catch (e) {} }
-      document.removeEventListener("keydown", key, true);
-      try { if (back && back.focus) back.focus(); } catch (e) {}
-    }
-    function key(e) {
-      if (e.key === "Escape") { e.preventDefault(); close(); }
-      else if (e.key === "Tab") {  // two stops: the box, then the button
-        var a = [never, ok], i = a.indexOf(document.activeElement);
-        e.preventDefault();
-        a[(i + (e.shiftKey ? a.length - 1 : 1)) % a.length].focus();
-      }
-    }
-    ok.addEventListener("click", close);
-    box.addEventListener("mousedown", function (e) { if (e.target === box) close(); });
-    document.addEventListener("keydown", key, true);
-    for (var i = 0; i < rest.length; i++) { try { rest[i].inert = true; } catch (e) {} }
-    box.hidden = false;
-    ok.focus();
-  } catch (e) {}
+  // Switches in this address (?mem=, ?autostart=0 ...) carry over to the machine.
+  var starts = [].slice.call(document.querySelectorAll('a[href="/desktop"]'));
+  if (location.search) starts.forEach(function (a) { a.href += location.search; });
+
+  // ---- will it run here: asked of the browser itself, not of its name
+  var ua = navigator.userAgent, phone = /Android|Mobile|CriOS|FxiOS|iPhone|iPad/.test(ua), firefox = /Firefox\//.test(ua);
+  var chromium = /Chrome\//.test(ua) && !phone;
+  var shared = typeof SharedArrayBuffer !== "undefined" && self.crossOriginIsolated !== false;
+  var wasm64 = false, gl = false;
+  // (a module that imports a shared 64-bit memory: the engine either accepts it or not)
+  try { wasm64 = WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,2,18,1,3,101,110,118,6,109,101,109,111,114,121,2,7,0,128,128,16])); } catch (e) {}
+  try { var c = document.createElement("canvas").getContext("webgl2"); gl = !!c; var x = c && c.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); } catch (e) {}
+  var files = !!(navigator.storage && navigator.storage.getDirectory);
+  var cpus = navigator.hardwareConcurrency || 0, gb = navigator.deviceMemory || 0;
+  var MARK = {
+    ok: '<path d="M4 10.5l4 4 8-9"/>', meh: '<path d="M4 10h12"/>', bad: '<path d="M5 5l10 10M15 5L5 15"/>'
+  };
+  var row = function (id, state, text) {
+    var li = $(id); if (!li) return;
+    li.className = state; li.firstElementChild.innerHTML = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + MARK[state] + "</svg>";
+    li.lastElementChild.textContent = text;
+  };
+  row("c-shared", shared ? "ok" : "bad", shared ? "Yes" : "No");
+  row("c-wasm", wasm64 ? "ok" : "bad", wasm64 ? "Yes" : "No");
+  row("c-files", files ? "ok" : "bad", files ? "Yes" : "No");
+  row("c-gl", gl ? "ok" : "bad", gl ? "WebGL2" + (navigator.gpu ? ", WebGPU" : "") : "No WebGL2");
+  row("c-cpu", !cpus ? "meh" : cpus >= 8 ? "ok" : cpus >= 4 ? "meh" : "bad", cpus ? cpus + " threads" : "Not told");
+  row("c-mem", !gb ? "meh" : gb >= 8 ? "ok" : gb >= 4 ? "meh" : "bad", gb ? gb + " GB" + (gb >= 8 ? " or more" : "") : "Not told");
+  if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) {
+    var free = Math.max(0, (e.quota || 0) - (e.usage || 0)) / 1e9;
+    row("c-disk", free >= 5 ? "ok" : free >= 1.5 ? "meh" : "bad", free >= 100 ? "Plenty" : free.toFixed(1) + " GB for this site");
+  }, function () {});
+  var can = shared && wasm64 && files && gl && !phone, small = (gb && gb < 4) || (cpus && cpus < 4);
+  $("verdict").textContent = phone ? "Not on a phone or tablet, sorry" : !can ? "This browser is missing something" : small ? "It should boot, slowly" : firefox ? "It runs here, slower than in Chrome" : "This computer can run it";
+
+  // the same, in a line under the button, only when there is something to say
+  var say = [];
+  if (phone) say.push("Phones and tablets are not supported: rvwasm needs a desktop browser. You can still try it.");
+  else if (!shared) say.push("This page is not cross-origin isolated here, which the machine needs for shared memory. Open it over HTTPS in a current desktop browser.");
+  else if (!wasm64 || !files) say.push("This browser lacks 64-bit WebAssembly memory or the private file system. /probe says exactly what.");
+  else if (firefox) say.push("Firefox works here but is slower than Chrome, Edge or Brave. If it does not start, /probe says why.");
+  else if (!chromium) say.push("This browser is not tested: Chrome, Edge or Brave is. If it does not start, /probe says why.");
+  if (small) say.push("This computer looks small (under 4 cores or 4 GB). It may boot, but slowly.");
+  if (say.length) { $("compat").textContent = say.join(" "); $("compat").className = "compat on"; }
+
+  // ---- a head start: the machine's own small files while the page is read, and the boot image (15 MB) once the pointer or the keyboard is on Start.
+  // Nothing of the disk (that is the big part) before the click. The machine page asks for the same addresses and gets them from the cache.
+  var net = navigator.connection || {}, thrifty = net.saveData || /(^|-)(2g|3g)$/.test(net.effectiveType || "");
+  var got = {}, get = function (u) { if (got[u]) return; got[u] = 1; fetch(u, { cache: "no-cache", priority: "low" }).then(function (r) { return r.arrayBuffer(); }).catch(function () {}); };
+  if (can && !thrifty) {
+    var later = window.requestIdleCallback || function (f) { setTimeout(f, 1200); };
+    addEventListener("load", function () { later(function () {
+      ["/desktop", "/linux.js", "/display.js", "/plasma.js", "/splash.js", "/xterm.js", "/xterm.css", "/jitcache.js", "/gpu-exec.js", "/vdec.js", "/hostopen.js", "/audio.js", "/background.js", "/chrome.css", "/panel.css", "/breeze.css", "/linux-worker.js", "/disk-worker.js", "/vmlinux-wasm64_nommu.wasm"].forEach(get);
+    }); });
+    starts.forEach(function (a) { ["pointerenter", "focus", "touchstart"].forEach(function (t) { a.addEventListener(t, function () { get("/initramfs-wasm64_nommu.cpio.gz"); }, { passive: true }); }); });
+  }
 })();
 </script>
 </body>

@@ -16,7 +16,7 @@ const profile = opt("profile") || fs.mkdtempSync(path.join(os.tmpdir(), "rvnat-"
 const CHROME = process.env.CHROME || path.join(os.homedir(), "dev/rvwasm/tools/chrome/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.rmSync(path.join(profile, "Default", "Sessions"), { recursive: true, force: true });  // (see coldboot.js)
-const chrome = spawn(CHROME, ["--headless=new", "--user-data-dir=" + profile, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--window-size=1100,1500",
+const chrome = spawn(CHROME, ["--headless=new", "--mute-audio", "--user-data-dir=" + profile, "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--window-size=1100,1500",
   "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
 (async () => {
   const wsUrl = await new Promise((resolve) => { let b = ""; chrome.stderr.on("data", (d) => { b += d; const m = /ws:\/\/\S+/.exec(b); if (m) resolve(m[0]); }); });

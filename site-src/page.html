@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KDE Plasma on the Web: Linux desktop in your browser | rvwasm</title>
+<meta name="description" content="Run KDE Plasma in your browser tab. rvwasm is a Linux desktop on the web: Debian riscv64, Konsole, Dolphin, Kate, apt-get, audio and GPU. Free, no install.">
+<link rel="canonical" href="https://plasmaontheweb.com/">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="theme-color" content="#11111b">
+<meta name="color-scheme" content="dark">
+<!-- Google Search Console: to verify by tag, put the meta tag Search Console gives you right here, e.g.
+     <meta name="google-site-verification" content="XXXX">
+     To verify by file instead, put the googleXXXX.html file it gives you in site/ (it is served from the site's root). -->
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="rvwasm">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="KDE Plasma on the Web: a Linux desktop in your browser">
+<meta property="og:description" content="rvwasm runs Debian riscv64 with KDE Plasma inside one Chrome tab: Konsole, Dolphin, Kate, apt-get, audio, GPU and video. Nothing is streamed; it runs on your computer.">
+<meta property="og:url" content="https://plasmaontheweb.com/">
+<meta property="og:image" content="https://plasmaontheweb.com/assets/og-image.png?v=3">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="rvwasm: a whole Linux desktop in one tab. The machine drawn as four layers: kernel, programs, disk and desktop.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="KDE Plasma on the Web: a Linux desktop in your browser">
+<meta name="twitter:description" content="rvwasm runs Debian riscv64 with KDE Plasma inside one Chrome tab. Nothing is streamed; it runs on your computer.">
+<meta name="twitter:image" content="https://plasmaontheweb.com/assets/og-image.png?v=3">
+<meta name="twitter:image:alt" content="rvwasm: a whole Linux desktop in one tab. The machine drawn as four layers: kernel, programs, disk and desktop.">
+
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/jetbrains-mono.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/inter.woff2" crossorigin>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "@id": "https://plasmaontheweb.com/#website",
+  "url": "https://plasmaontheweb.com/",
+  "name": "rvwasm",
+  "alternateName": ["Plasma on the Web", "plasmaontheweb.com"],
+  "description": "KDE Plasma on Debian riscv64, running in a browser tab.",
+  "inLanguage": "en"
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "@id": "https://plasmaontheweb.com/#app",
+  "name": "rvwasm: KDE Plasma on the web",
+  "alternateName": "rvwasm",
+  "url": "https://plasmaontheweb.com/",
+  "description": "A Linux desktop in a browser tab: Debian riscv64 with KDE Plasma, Konsole, Dolphin, Kate and System Settings, running on linux-wasm with a riscv64 to WebAssembly JIT. Runs entirely on the visitor's computer.",
+  "applicationCategory": "UtilitiesApplication",
+  "applicationSubCategory": "Linux desktop environment",
+  "operatingSystem": "Web browser",
+  "browserRequirements": "Requires a desktop browser with WebAssembly, SharedArrayBuffer and the Origin Private File System: Chrome, Edge or Brave (fastest), or Firefox (works, slower). 16 GB of RAM recommended.",
+  "memoryRequirements": "16 GB recommended, 8 GB for a light session",
+  "storageRequirements": "5 GB free for the browser's copy of the disk",
+  "softwareHelp": {"@type": "WebPage", "url": "https://plasmaontheweb.com/#faq"},
+  "featureList": [
+    "KDE Plasma 6 desktop in a browser tab",
+    "Debian riscv64 with Konsole, Dolphin, Kate, System Settings, Firefox and Chromium",
+    "apt-get install through rvRelay, a restricted network relay",
+    "Sound through an AudioWorklet",
+    "OpenGL on the visitor's GPU through WebGL2 or WebGPU",
+    "Hardware video decoding through WebCodecs"
+  ],
+  "screenshot": {
+    "@type": "ImageObject",
+    "contentUrl": "https://plasmaontheweb.com/assets/hero-1920.webp",
+    "caption": "KDE Plasma running in a browser tab with Konsole, Kate, Dolphin and System Settings"
+  },
+  "image": "https://plasmaontheweb.com/assets/og-image.png?v=3",
+  "isAccessibleForFree": true,
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock"},
+  "creator": {"@type": "Person", "name": "Swap"},
+  "sameAs": ["https://github.com/Pogo-Bash/rvwasm"],
+  "license": "https://github.com/Pogo-Bash/rvwasm/blob/main/LICENSE.md",
+  "isBasedOn": [
+    {"@type": "SoftwareSourceCode", "name": "linux-wasm", "url": "https://github.com/joelseverin/linux-wasm"},
+    {"@type": "SoftwareApplication", "name": "Debian GNU/Linux", "url": "https://www.debian.org/"},
+    {"@type": "SoftwareApplication", "name": "KDE Plasma", "url": "https://kde.org/plasma-desktop/"}
+  ]
+}
+</script>
+<script type="application/ld+json">
+{{FAQ_LD}}
+</script>
+<style>
+{{STYLE}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<nav class="bar" aria-label="Page"><a class="brand keep" href="/">rvwasm</a><a href="#desktop">How it works</a><a href="#here">Will it run here</a><a href="#faq">Questions</a><a class="keep" href="https://github.com/Pogo-Bash/rvwasm" rel="noopener">Source</a></nav>
+<main id="main">
+<header class="hero">
+  <div>
+    <h1>A whole Linux desktop in one tab</h1>
+    <p class="lede">rvwasm boots Debian with KDE Plasma inside this page, on your own processor and graphics card. Nothing is streamed from a server.</p>
+    <div class="do"><a class="btn go" href="/desktop">Start Plasma</a><a class="btn" href="#desktop">See how it works</a></div>
+    <p class="fine">Free, no account. The first start downloads about 190 MB.</p>
+    <p class="compat" id="compat" role="status"></p>
+  </div>
+  <div class="machine">
+    <picture><source type="image/avif" srcset="/assets/machine-hero-900.avif 900w, /assets/machine-hero-1500.avif 1500w, /assets/machine-hero-2300.avif 2300w" sizes="(max-width: 1000px) 112vw, 62vw"><img src="/assets/machine-hero-1500.webp" srcset="/assets/machine-hero-900.webp 900w, /assets/machine-hero-1500.webp 1500w, /assets/machine-hero-2300.webp 2300w" sizes="(max-width: 1000px) 112vw, 62vw" width="2300" height="1900" fetchpriority="high" decoding="async" alt="The machine taken apart into four floating layers. From the top: the KDE Plasma desktop with three windows, the disk as thousands of small tiles, the running programs as named blocks, and the kernel as a chip on a circuit board."></picture>
+    <a class="tag t1" href="#desktop"><b>Desktop</b>KDE Plasma 6.3, compiled to WebAssembly</a>
+    <a class="tag t2" href="#disk"><b>Disk</b>Arrives in 1 MB pieces and stays in your browser</a>
+    <a class="tag t3" href="#programs"><b>Programs</b>Each one is a Web Worker</a>
+    <a class="tag t4" href="#kernel"><b>Kernel</b>Linux 7.0, compiled to WebAssembly</a>
+  </div>
+</header>
+
+<div class="layers">
+  <nav class="rail" aria-label="Layers"><ol><li><a href="#desktop">Desktop</a></li><li><a href="#disk">Disk</a></li><li><a href="#programs">Programs</a></li><li><a href="#kernel">Kernel</a></li></ol></nav>
+  <section class="band" id="desktop"><div>
+    <div class="head"><h2>The desktop is really Plasma</h2><p>This is KDE’s own shell and its own apps, built for WebAssembly. Every window here was captured from the running machine.</p></div>
+    <div class="shot"><picture><source type="image/avif" srcset="/assets/machine-desktop-800.avif 800w, /assets/machine-desktop-1300.avif 1300w, /assets/machine-desktop-2000.avif 2000w" sizes="(max-width: 1180px) 94vw, 1120px"><img src="/assets/machine-desktop-1300.webp" srcset="/assets/machine-desktop-800.webp 800w, /assets/machine-desktop-1300.webp 1300w, /assets/machine-desktop-2000.webp 2000w" sizes="(max-width: 1180px) 94vw, 1120px" {{SIZE desktop}} loading="lazy" decoding="async" alt="The desktop pulled apart: the wallpaper at the bottom, the panel above it, then System Settings, Dolphin and Konsole, each window on its own pane."></picture></div>
+    <dl class="facts"><div><dt>Built for the browser</dt><dd>The Plasma shell, Konsole, Dolphin, Kate, System Settings, Okular, Gwenview and Ark run as WebAssembly, with no emulation.</dd></div><div><dt>Put together on your GPU</dt><dd>Each window is a separate surface. Your graphics card stacks them, the way a normal desktop does.</dd></div><div><dt>Yours to change</dt><dd>Install a Global Theme from the KDE Store, move the panel, add widgets. It is still there next time.</dd></div></dl>
+  </div></section>
+  <section class="band" id="disk"><div>
+    <div class="head"><h2>The disk arrives as you use it</h2><p>Debian’s disk is cut into 1 MB pieces. This is the real map: one tile for each of the 3,914 pieces that hold something, in order.</p></div>
+    <div class="shot"><picture><source type="image/avif" srcset="/assets/machine-disk-800.avif 800w, /assets/machine-disk-1300.avif 1300w, /assets/machine-disk-2000.avif 2000w" sizes="(max-width: 1180px) 94vw, 1120px"><img src="/assets/machine-disk-1300.webp" srcset="/assets/machine-disk-800.webp 800w, /assets/machine-disk-1300.webp 1300w, /assets/machine-disk-2000.webp 2000w" sizes="(max-width: 1180px) 94vw, 1120px" {{SIZE disk}} loading="lazy" decoding="async" alt="A map of the disk made of 3,914 small tiles. 450 orange tiles, in long streaks, are the pieces a start reads; more orange pieces are flying in from the right."></picture></div>
+    <ul class="key"><li><i style="--c:var(--peach)"></i>read by a start: 550</li><li><i style="--c:#6c6a96"></i>fetched when something needs it</li><li><i style="--c:var(--yellow)"></i>on its way</li></ul>
+    <dl class="facts"><div><dt>Kept on your computer</dt><dd>A piece is downloaded once and stays in this browser, so the second start skips most of the wait.</dd></div><div><dt>Your changes stay too</dt><dd>Your home folder and everything you install are written to the browser’s private storage, never to our server.</dd></div><div><dt>Cleared by you</dt><dd>Clearing this site’s data in your browser wipes the machine. Set aside about 5 GB.</dd></div></dl>
+  </div></section>
+  <section class="band" id="programs"><div>
+    <div class="head"><h2>Every program is a worker</h2><p>These are the main programs running a moment after opening Konsole and Dolphin. The taller the block, the more processor time it had used.</p></div>
+    <div class="shot"><picture><source type="image/avif" srcset="/assets/machine-programs-800.avif 800w, /assets/machine-programs-1300.avif 1300w, /assets/machine-programs-2000.avif 2000w" sizes="(max-width: 1180px) 94vw, 1120px"><img src="/assets/machine-programs-1300.webp" srcset="/assets/machine-programs-800.webp 800w, /assets/machine-programs-1300.webp 1300w, /assets/machine-programs-2000.webp 2000w" sizes="(max-width: 1180px) 94vw, 1120px" {{SIZE programs}} loading="lazy" decoding="async" alt="Twelve named blocks on a dark plate: plasmashell, dolphin, konsole, wlserver, rvgpu, sh and init in blue; kded6, kactivitymanagerd, dbus-daemon, pulseaudio and bash in orange. Small tiles behind them are kernel threads."></picture></div>
+    <ul class="key"><li><i style="--c:var(--blue)"></i>native WebAssembly</li><li><i style="--c:var(--peach)"></i>Debian, translated by rv</li><li><i style="--c:#585b70"></i>the kernel’s own 129 threads</li></ul>
+    <dl class="facts"><div><dt>Blue: native</dt><dd>Compiled to WebAssembly ahead of time. The browser turns it straight into machine code.</dd></div><div><dt>Orange: translated</dt><dd>Debian’s ordinary riscv64 programs. Our JIT, rv, turns the busy parts into WebAssembly while they run. It is slower than native.</dd></div><div><dt>Real processes</dt><dd>Each one runs in its own Web Worker, on whichever core is free. The dots on a block are its threads.</dd></div></dl>
+  </div></section>
+  <section class="band" id="kernel"><div>
+    <div class="head"><h2>The browser is the hardware</h2><p>At the bottom is Linux itself, compiled to WebAssembly. Where a PC has chips, this machine has parts of your browser.</p></div>
+    <div class="shot"><picture><source type="image/avif" srcset="/assets/machine-kernel-800.avif 800w, /assets/machine-kernel-1300.avif 1300w, /assets/machine-kernel-2000.avif 2000w" sizes="(max-width: 1180px) 94vw, 1120px"><img src="/assets/machine-kernel-1300.webp" srcset="/assets/machine-kernel-800.webp 800w, /assets/machine-kernel-1300.webp 1300w, /assets/machine-kernel-2000.webp 2000w" sizes="(max-width: 1180px) 94vw, 1120px" {{SIZE kernel}} loading="lazy" decoding="async" alt="A circuit board. In the middle a chip marked Linux 7.0, wasm64. On the right four shared memory chips. On the left a display, a gpu with cooling fins, a video decoder and a speaker, and behind them a network port."></picture></div>
+    <dl class="facts"><div><dt>Display and GPU</dt><dd>A canvas on the page. Programs draw with OpenGL through Mesa, and WebGL2 runs it on your graphics card. WebGPU is there to try.</dd></div><div><dt>Video and sound</dt><dd>Your hardware video decoder, through WebCodecs, and your speakers, through an AudioWorklet.</dd></div><div><dt>Memory</dt><dd>One block of memory that every program and the kernel share.</dd></div><div><dt>Network</dt><dd>rvRelay, our small relay. It only reaches a short list of sites.</dd></div></dl>
+  </div></section>
+</div>
+
+<section class="part" id="works">
+  <h2>What works today</h2>
+  <dl class="board">
+    <div><dt>Plasma and apps</dt><dd>The Plasma 6 desktop with panel, launcher and system tray, the main KDE apps, Firefox ESR and Chromium.</dd><dd class="st">Works</dd></div>
+    <div><dt>Packages</dt><dd><code>apt-get install</code> from Debian’s riscv64 archive. <code>pip</code>, <code>npm</code>, <code>cargo</code> and <code>git clone</code> from GitHub too.</dd><dd class="st">Works</dd></div>
+    <div><dt>Sound</dt><dd>PulseAudio plays through your speakers, after one click on the page.</dd><dd class="st">Works</dd></div>
+    <div><dt>3D graphics</dt><dd>OpenGL on your real GPU through WebGL2, or WebGPU with <code>?exec=webgpu</code>.</dd><dd class="st">Works</dd></div>
+    <div><dt>Themes</dt><dd>Global Themes from the KDE Store. Other store categories are untested.</dd><dd class="st">Works</dd></div>
+    <div><dt>Video</dt><dd>H.264, HEVC, VP8, VP9 and AV1 decode in hardware. Showing the picture in the player’s window is still being finished.</dd><dd class="st half">In progress</dd></div>
+    <div><dt>Missing</dt><dd>No <code>fork()</code> (programs use <code>vfork</code>) and no systemd.</dd><dd class="st no">Not yet</dd></div>
+  </dl>
+</section>
+
+<section class="part" id="here">
+  <h2>Will it run here?</h2>
+  <div class="check">
+    <div class="here">
+      <p class="v" id="verdict">Checking this browser.</p>
+      <ul>
+        <li id="c-shared"><span></span><span>Shared memory</span><span></span></li>
+        <li id="c-wasm"><span></span><span>64-bit WebAssembly</span><span></span></li>
+        <li id="c-files"><span></span><span>Private file system</span><span></span></li>
+        <li id="c-gl"><span></span><span>Graphics</span><span></span></li>
+        <li id="c-cpu"><span></span><span>Processor</span><span></span></li>
+        <li id="c-mem"><span></span><span>Memory</span><span></span></li>
+        <li id="c-disk"><span></span><span>Storage</span><span></span></li>
+      </ul>
+    </div>
+    <dl class="specs">
+      <div><dt>Browser</dt><dd>Current desktop Chrome, Edge or Brave. Firefox works, more slowly. Safari, phones and tablets are not supported.</dd></div>
+      <div><dt>Processor</dt><dd>Fast single cores matter most: Apple M1 or newer, a recent Intel Core or AMD Ryzen. At least 4 cores, better 8.</dd></div>
+      <div><dt>Memory</dt><dd>16 GB recommended. The tab uses 4 to 8 GB with the desktop; 8 GB is enough for a light session.</dd></div>
+      <div><dt>Disk</dt><dd>About 5 GB free.</dd></div>
+      <div><dt>Laptops</dt><dd>Low-power laptops and Chromebooks boot it, but Firefox, Chromium and compilers will be slow there.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="part" id="network">
+  <h2>Which sites it can reach</h2>
+  <p>The machine goes online only through rvRelay. The public one is restricted on purpose, so it cannot be used for spam or scanning: these {{NHOSTS}} domains, on ports 80 and 443, with limits per visitor.</p>
+  <ul class="hosts">{{HOSTS}}</ul>
+  <p>That covers installing packages, cloning from GitHub, the KDE Store and a few weather widgets. General web browsing from inside the machine does not work, and neither do mail or SSH.</p>
+</section>
+
+<section class="part faq" id="faq">
+  <h2>Questions</h2>
+{{FAQ}}
+</section>
+
+<section class="part" id="made">
+  <h2>Who made it</h2>
+  <p>rvwasm was designed, directed and tested by <a href="https://swapdoesbioandis-a.dev" rel="noopener">Swap</a> and largely written by <a href="https://www.anthropic.com/claude" rel="noopener">Claude</a>, Anthropic’s AI model, through <a href="https://claude.com/claude-code" rel="noopener">Claude Code</a>. Claude was the tool used to build it; it is not part of what runs here and is not free software.</p>
+  <p>It stands on a lot of free software:</p>
+  <ul class="credits">
+    <li><a href="https://github.com/joelseverin/linux-wasm" rel="noopener">linux-wasm</a> by Joel Severin: the Linux kernel compiled to WebAssembly that everything runs on.</li>
+    <li><a href="https://www.debian.org/" rel="noopener">Debian</a>: the riscv64 system, its packages and its archive.</li>
+    <li><a href="https://kde.org/" rel="noopener">KDE</a>: Plasma, KDE Frameworks and the apps.</li>
+    <li>Qt, Mesa and virglrenderer, PulseAudio, mpv and libva, BusyBox, musl and LLVM.</li>
+    <li>This page: <a href="https://catppuccin.com/" rel="noopener">Catppuccin</a> colours, JetBrains Mono and Inter.</li>
+  </ul>
+  <div class="badge"><a href="https://plasmaontheweb.com/" aria-label="rvwasm, KDE Plasma on the web"><img src="/assets/button-88x31.png" width="88" height="31" alt="rvwasm: plasma on the web" loading="lazy"></a><span>Link to us:</span><code>&lt;a href="https://plasmaontheweb.com/"&gt;&lt;img src="https://plasmaontheweb.com/assets/button-88x31.png" width="88" height="31" alt="rvwasm"&gt;&lt;/a&gt;</code></div>
+</section>
+
+<section class="last"><div><h2>Ready when you are</h2><a class="btn" href="/desktop">Start Plasma</a></div></section>
+</main>
+<footer><div>
+  <div><p>Unofficial project. Not affiliated with or endorsed by KDE e.V. KDE&reg; and Plasma&trade; are trademarks of KDE e.V.</p>
+  <p>rvwasm runs KDE’s Plasma and Debian’s software in your browser; the rvwasm name and logo are this project’s own. Debian is a registered trademark of Software in the Public Interest, Inc. Linux is a trademark of Linus Torvalds.</p></div>
+  <nav aria-label="More"><a href="/probe">Browser probe</a><a href="https://github.com/Pogo-Bash/rvwasm" rel="noopener">Source</a></nav>
+</div></footer>
+<script>
+{{APP}}
+</script>
+</body>
+</html>

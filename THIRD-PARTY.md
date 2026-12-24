@@ -58,6 +58,7 @@ Not part of the built `dist/` that visitors download, but part of the project's 
 | **dnsmasq**, **nftables** | the relay's allowlisted DNS and firewall (`docker/Dockerfile.run`, Debian packages) | GPL-2.0-or-later / GPL-3.0 (dnsmasq), GPL-2.0-only (nftables) | Debian's `dnsmasq` and `nftables` source packages |
 | **IceWM**, **twm**, **xterm**, **X.Org** (server, fbdev and evdev drivers) | the lighter X desktop images (`tools/build-debian-image.sh x-root`) | LGPL-2.0, MIT/X11 style | Debian source packages |
 | **Catppuccin** palette | the landing page's colours (`site/`) | MIT | <https://github.com/catppuccin/catppuccin> |
+| **Inter**, **JetBrains Mono** | the pages' fonts (`site/assets/fonts/`, cut down) | OFL-1.1 | <https://github.com/rsms/inter>, <https://github.com/JetBrains/JetBrainsMono> |
 | **FFmpeg** (libavcodec) | reference decoder and test-clip maker in `gpu/vdec/test/`; not in the release | LGPL-2.1-or-later / GPL-2.0-or-later | <https://ffmpeg.org/> |
 | **QEMU** | the baseline the emulator is benchmarked against (`tools/build-qemu-*.sh`); not in the release | GPL-2.0-only | <https://www.qemu.org/> |
 
@@ -75,6 +76,17 @@ The upstream sources themselves are not copied here; the exact versions and URLs
 GPL-2.0-or-later and Qt is LGPL-3.0, so the whole program is distributed under the GPL, and its complete source is
 what these scripts fetch plus the files here. The object files are not shipped: the build trees are several
 gigabytes, and rebuilding from the published sources takes a few hours (`native/README.md`).
+
+### The programs with shared libraries
+
+Konsole, Dolphin, Kate, KWrite, KCalc, Okular, Gwenview, Ark, System Settings and Plasma's activity manager
+(`kactivitymanagerd` 6.3.6; GPL, per file) are WebAssembly programs that
+load the same Qt 6.8.2 and KDE Frameworks 6.13.0 as **shared** libraries. `native/shared/` has their build
+scripts and `native/patches/nqshared-*.diff` the changes to them; the KDE applications are version 24.12.3 from
+<https://download.kde.org/stable/release-service/24.12.3/src/>. Libraries only they use: ICU 76.1 (Unicode-3.0), poppler
+24.12 (GPL-2.0-or-later), libjpeg-turbo (IJG, BSD-3-Clause), libavif 1.2.1 and dav1d 1.5.1 (BSD-2-Clause), GMP 6.3.0
+and MPFR 4.2.1 (LGPL-3.0-or-later), Little CMS 2 (MIT), xz 5.6.4 (0BSD), bzip2 1.0.8 (bzip2 licence), zstd 1.5.6
+(BSD-3-Clause). SQLite inside the activity manager is built with `LONGDOUBLE_TYPE=double`.
 
 ## Other notes
 

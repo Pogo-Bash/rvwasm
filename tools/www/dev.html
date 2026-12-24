@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<html lang="en">
 <!--
   Development page for the Linux/Wasm system: the upstream page plus a small
   scripting interface, so that tests can run commands without typing into the
@@ -17,19 +18,93 @@
        engines, so this one is not indexed (the server also sends X-Robots-Tag: noindex). -->
   <meta name="robots" content="noindex, nofollow">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="xterm.css">
-  <!-- The landing page's font (the bar above the display is set in it too). -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet">
+  <link rel="preload" href="assets/fonts/jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
   <style>
+    @font-face { font-family: "JetBrains Mono"; src: url(assets/fonts/jetbrains-mono.woff2) format("woff2"); font-weight: 100 800; font-display: swap; }
+    @font-face { font-family: Inter; src: url(assets/fonts/inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+    :root { color-scheme: dark; --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; --sans: Inter, system-ui, sans-serif; }
+    /* The page has three looks. rv-boot: the start screen below covers everything. rv-desk (display.js, while a window server runs): the bar, and
+       the machine's screen in all the rest of the window. Neither: a machine without a desktop, its frame buffer and the console under it. */
+    html, body { background: #11111b; color: #cdd6f4; }
+    body { margin: 16px; font: 15px/1.5 var(--sans); }
+    html.rv-boot body, html.rv-desk body { margin: 0; overflow: hidden; }
+    #screen { display: block; max-width: 100%; background: #000; outline: none; margin-bottom: 8px; }
+    html.rv-desk #screen { margin: 0; }
+    #terminal { width: max-content; max-width: 100%; }
+    /* (without a desktop the console is what one came for: above the frame buffer, which is black until a program draws in it) */
+    html:not(.rv-boot):not(.rv-desk) body { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+    html:not(.rv-boot):not(.rv-desk) #terminal { order: -1; }
+    /* the console, while something else has the window: a drawer from below */
+    html.rv-boot #terminal, html.rv-desk #terminal {
+      position: fixed; z-index: 35000; left: 0; right: 0; bottom: 0; width: auto; max-height: 72vh; overflow: auto; box-sizing: border-box;
+      padding: 12px 16px; background: #000; border-top: 1px solid #45475a; transform: translateY(100%); visibility: hidden;
+      transition: transform .22s cubic-bezier(.2, .8, .2, 1), visibility 0s .22s;
+    }
+    html.rv-boot.rv-console #terminal, html.rv-desk.rv-console #terminal { transform: none; visibility: visible; transition-delay: 0s; }
+
+    /* The start screen: the machine put together, layer by layer, as it starts (the front page's picture, taken apart). */
+    #boot { display: none; }
+    html.rv-boot #boot, #boot.b-out { display: grid; }
+    #boot {
+      position: fixed; inset: 0; z-index: 30000; box-sizing: border-box; overflow: hidden; background: #1e1e2e;
+      grid-template-columns: minmax(0, 25rem) minmax(0, 1fr); align-items: center; gap: 24px; padding: 0 clamp(20px, 4vw, 64px);
+      --art: min(calc(100vh - 96px), calc((100vw - 25rem - 330px - 8vw) / .9405), 1100px);
+    }
+    #boot .b-brand { position: absolute; left: clamp(20px, 4vw, 64px); top: 24px; font: 800 18px/1 var(--mono); letter-spacing: -.02em; }
+    #boot h1 { margin: 0; font: 800 clamp(30px, 3vw, 46px)/1.08 var(--mono); letter-spacing: -.05em; text-wrap: balance; }
+    #b-sub { margin: 18px 0 0; max-width: 23rem; min-height: 4.7em; font-size: 16px; line-height: 1.57; color: #a6adc8; }
+    #boot .b-do { display: flex; align-items: center; gap: 18px; margin-top: 22px; color: #9399b2; font-size: 14px; }
+    #boot button, #boot a.b-btn {
+      height: 38px; padding: 0 15px; border: 1px solid #45475a; border-radius: 6px; background: none; color: #cdd6f4; font: 600 14px/36px var(--sans);
+      cursor: pointer; text-decoration: none; box-sizing: border-box;
+    }
+    #boot button:hover, #boot a.b-btn:hover { border-color: #a6adc8; }
+    #boot :focus-visible { outline: 2px solid #cdd6f4; outline-offset: 3px; }
+    #b-time { font-variant-numeric: tabular-nums; }
+    #b-stack { position: relative; justify-self: end; margin-right: 262px; height: var(--art); aspect-ratio: .9405; }
+    .b-layer { position: absolute; inset: 0; opacity: 0; transform: translateY(-11%); transition: opacity .3s, transform .62s cubic-bezier(.16, .84, .3, 1); }
+    .b-layer.b-on { opacity: 1; transform: none; }
+    .b-layer > * { position: absolute; display: block; transition: filter .5s; }
+    .b-layer.b-under > * { filter: brightness(.8); }
+    #b-kernel .b-dim { filter: brightness(.34) saturate(.45); }
+    #b-kernel .b-lit { clip-path: inset(0 calc(100% - var(--got, 0) * 100%) 0 0); transition: clip-path .25s linear, filter .5s; }
+    #b-programs .b-block { opacity: 0; transform: translateY(-34%); transition: opacity .2s, transform .42s cubic-bezier(.16, .84, .3, 1), filter .5s; }
+    #b-programs .b-block.b-on { opacity: 1; transform: none; }
+    .b-tag { position: absolute; left: 102.5%; width: 232px; padding-top: 10px; color: #a6adc8; font-size: 14px; line-height: 1.45; opacity: .5; transition: opacity .4s; }
+    .b-tag.b-on { opacity: 1; }
+    /* (the line from the layer to its name fills as its part of the start gets done) */
+    .b-tag::before, .b-tag::after { content: ""; position: absolute; left: -13px; right: 0; top: 0; height: 2px; background: #45475a; }
+    .b-tag::after { background: #cba6f7; transform-origin: left; transform: scaleX(var(--done, 0)); transition: transform .3s linear; }
+    .b-tag b { display: block; color: #cdd6f4; font: 700 15px/1.5 var(--mono); letter-spacing: -.02em; }
+    .b-tag span { font-variant-numeric: tabular-nums; }
+    #boot.b-out { opacity: 0; pointer-events: none; transition: opacity .42s ease-out; }
+    #boot.b-out #b-stack { transform: scale(1.05); transition: transform .42s ease-out; }
+    #boot.b-fail h1 { color: #f38ba8; }
+    #boot.b-fail .b-tag, #boot.b-fail .b-layer { opacity: .3; }
+    #boot [hidden] { display: none; }
+    html.rv-boot #rv-splash, html.rv-unsplash #rv-splash { visibility: hidden; }   /* (Plasma's own splash runs on under this one: splash.js says when the desktop is there) */
+    @media (max-width: 1120px) {
+      #boot { grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 0; padding-top: 76px; --art: min(calc(100vh - 290px), calc((100vw - 330px) / .9405)); }
+      #b-stack { justify-self: start; align-self: start; margin: 24px 0 0; }
+      #b-sub { min-height: 0; max-width: 40rem; }
+    }
+    /* (a phone: the names under the picture, as a list, top layer first) */
+    @media (max-width: 640px) {
+      #boot { grid-template-rows: auto auto; align-content: start; }
+      #b-stack { width: 100%; height: auto; aspect-ratio: auto; padding-top: calc(100% / .9405 + 14px); }
+      #b-stack .b-layer { inset: 0 0 auto; aspect-ratio: .9405; }
+      #b-stack .b-tag { position: relative; top: auto !important; left: 0; width: 100%; box-sizing: border-box; padding: 9px 0 11px; display: flex; justify-content: space-between; gap: 16px; }
+      .b-tag::before, .b-tag::after { left: 0; }
+    }
+    @media (max-height: 560px) { #b-sub { min-height: 0; } }
+    @media (prefers-reduced-motion: reduce) { .b-layer, #b-programs .b-block { transform: none; } #boot.b-out #b-stack { transform: none; } }
     /* The relay's note that this machine waits for the network (netBanner below): outside the machine's canvas, over the
        bottom edge of the page, small, and out of the way of the mouse. Catppuccin Mocha. */
     #netbanner {
       position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 40000;
       max-width: min(92vw, 90ch); box-sizing: border-box; padding: 5px 12px; border-radius: 6px;
       background: #1e1e2e; color: #cdd6f4; border: 1px solid #45475a; border-left: 3px solid #f9e2af;
-      font: 12px/1.45 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font: 13px/1.5 var(--sans);
       pointer-events: none; opacity: .94;
     }
     #netbanner[hidden] { display: none; }
@@ -39,7 +114,7 @@
       position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 40001;
       max-width: min(94vw, 100ch); box-sizing: border-box; padding: 8px 12px; border-radius: 6px;
       background: #1e1e2e; color: #cdd6f4; border: 1px solid #45475a; border-left: 4px solid #f38ba8;
-      font: 12px/1.5 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font: 13px/1.5 var(--sans);
       display: flex; gap: 12px; align-items: flex-start;
     }
     #storagenote[hidden] { display: none; }
@@ -48,7 +123,7 @@
       padding: 2px 8px; cursor: pointer;
     }
     /* What a program that is slow to start is doing (launchNote below), in the bar above the machine's display (display.js makes
-       #launchnote there, at the bar's right end): not over the display. Catppuccin Mocha and JetBrains Mono, as the landing page. */
+       #launchnote there): not over the display. */
     #launchnote {
       display: flex; align-items: center; justify-content: flex-end; gap: 14px; min-width: 0; margin-left: auto;
       flex: 0 1 auto; overflow: hidden; white-space: nowrap; font: inherit; color: #bac2de;
@@ -68,6 +143,388 @@
     @keyframes ln-pulse { 50% { opacity: .35; } }
     @media (prefers-reduced-motion: reduce) { #launchnote .ln-start .ln-dot { animation: none; } #launchnote .ln { transition: none; } }
   </style>
+  <script>
+    const variant = "wasm64_nommu";
+    // The files a build changes (the kernel, the boot image, the Workers' scripts) are asked for by the SAME address on every visit. The
+    // server sends them with "no-cache" and an ETag, so the browser asks "has this changed?" (answer 304, no body) before it uses its copy:
+    // never a stale kernel, and a return visit takes the 2.4 MB kernel (with the machine code the browser compiled for it last time, which
+    // only a response from the HTTP cache can bring back) and the 15 MB boot image from the cache. (The address used to carry the load time
+    // ("?v=<ms>"): a new address every visit, so every visit downloaded both again and the browser's compiled code was never found.)
+    // The requests that say it themselves use cache: "no-cache" (validate first, whatever headers the server sends). ?nocache on the page's
+    // address brings the old behaviour back (a new address for every file every time), for a server that sends no validators.
+    const query = new URLSearchParams(location.search);
+    const stamp = query.has("nocache") ? "v=" + Date.now() : "";
+    const url_of = (name, ...pairs) => { const all = [stamp, ...pairs].filter(Boolean); return name + (all.length ? "?" + all.join("&") : ""); };
+    // When each step of the start was done, in ms after the page's navigation began (performance.now(); tools read it: tests/wasmdyn/return-visit.sh).
+    const marks = window.rvStartMarks = {};
+    const mark = (name) => { marks[name] = Math.round(performance.now()); };
+    // The start, in parallel: everything the machine needs that does not depend on another answer is asked for NOW, by the first script of the
+    // page, before its other scripts (0.8 MB of them) are read. The kernel is compiled as it
+    // downloads; the boot image, the site's settings (then the relay's address after them) and the emulator's hash all travel at once.
+    // Before, each of these started when the one before it was done (kernel compiled, then the boot image, then the settings, then the
+    // relay). Measured (the manual test sheets): on a fast link the whole phase is 0.25 s, on a 20 Mbit/s link the machine
+    // starts when the boot image is down either way (7.7 s); a page-side prefetch of the first pieces, tried here, only delayed the boot
+    // image (machine start 14.5 s) and was dropped.
+    const early = {};
+    // The bytes that have come of the boot image, and how many there are (0: not known), for the start screen. (Not the kernel's: the browser
+    // keeps its compiled code only for a response that goes to compileStreaming as it came.)
+    const loading = { initrd: [0, 0] };
+    const counted = async (response, count) => {
+      if (!response.ok || !response.body) {
+        return response.arrayBuffer();
+      }
+      const length = response.headers.get("Content-Encoding") ? 0 : Number(response.headers.get("Content-Length")) || 0;
+      count[1] = length;
+      let all = new Uint8Array(length || 1 << 24), at = 0;
+      for (const reader = response.body.getReader();;) {
+        const { done, value } = await reader.read();
+        if (done) {
+          return at == all.length ? all.buffer : all.buffer.slice(0, at);
+        }
+        if (at + value.length > all.length) {
+          const more = new Uint8Array(Math.max(at + value.length, all.length * 2));
+          more.set(all.subarray(0, at));
+          all = more;
+        }
+        all.set(value, at);
+        count[0] = at += value.length;
+      }
+    };
+    {
+      const image = query.get("image");
+      early.kernel = WebAssembly.compileStreaming(fetch(url_of("vmlinux-" + variant + ".wasm"), { cache: "no-cache" })).then((module) => { mark("kernel"); return module; });
+      early.initrd = fetch(url_of("initramfs-" + (image ? image + "-" : "") + variant + ".cpio.gz"), { cache: "no-cache" })
+        .then((response) => counted(response, loading.initrd)).then((bytes) => { mark("initrd"); return bytes; });
+      // What the server says the defaults are (docker/serve.py's rv-site.json: the relay's port and the disk, as docker-compose.yml set them
+      // up); the dev server has no such file, and the defaults are the ones in the code below.
+      early.site = fetch("rv-site.json", { cache: "no-store" }).then((answer) => answer.ok ? answer.json() : {}).catch(() => ({})).then((site) => { mark("site"); return site; });
+      early.sha = fetch(url_of("rv.sha256"), { cache: "no-cache" }).then((r) => r.ok ? r.text() : "", () => "");
+      // The network relay (tools/net-relay.py): on this host, port 8001 (or the site's), unless ?net=URL or ?net=off says otherwise.
+      early.net = early.site.then(async (site) => {
+        const net_param = query.get("net");
+        // (A server behind a reverse proxy names a path on its own address instead of a port: "net_path": "/relay" is wss://HOST/relay when
+        // the page came over https, docs/deploy.md.)
+        // A static site (docs/static-hosting.md) has no relay of its own: its rv-site.json says "net": "off" (no network, and no request to look for
+        // one), or "net_url": "wss://HOST[:PORT][/PATH]" (a relay somewhere else; ws:// is for a relay on localhost). ?net= in the address wins over both.
+        const net_default = typeof site.net_path == "string" && /^\/[A-Za-z0-9_\/-]*$/.test(site.net_path)
+          ? (location.protocol == "https:" ? "wss://" : "ws://") + location.host + site.net_path.replace(/\/$/, "")
+          : typeof site.net_url == "string" && /^wss?:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?(\/[A-Za-z0-9_\/-]*)?$/.test(site.net_url)
+            ? site.net_url.replace(/\/$/, "")
+            : "ws://" + location.hostname + ":" + (Number(site.net_port) || 8001);
+        let net_url = net_param == "off" || (!net_param && site.net == "off") ? null : net_param || net_default;
+        // An address of this machine's own on the relay's network: the relay has one for every page that asks. (The last number of
+        // 10.0.5.N. If the relay does not answer, a random one, never the same for every visitor: a relay refuses a second machine with an
+        // address that is taken.)
+        let net_address = 2 + Math.floor(Math.random() * 249);
+        if (net_url) {
+          // (A relay that is busy says 429 or 503 with Retry-After: wait that long, a few times, before taking a number of our own.)
+          for (let attempt = 0; attempt < 4; attempt++) {
+            try {
+              const answer = await fetch(net_url.replace(/^ws/, "http") + "/address", { cache: "no-store" });
+              if (answer.ok) {
+                net_address = Number(await answer.text()) || net_address;
+                break;
+              }
+              if (answer.status != 429 && answer.status != 503) {
+                break;
+              }
+              const wait = Math.min(Math.max(Number(answer.headers.get("Retry-After")) || 2, 1), 10);
+              console.log("[net] rvRelay is busy (" + answer.status + "), asking again in " + wait + " s");
+              await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+            } catch (error) {
+              break;
+            }
+          }
+          // ctl=1: this page understands the relay's messages about who has the network (netBanner, in the head)
+          net_url += "/?ip=" + net_address + "&ctl=1";
+        }
+        mark("relay");
+        return { site, net_url, net_address };
+      });
+      for (const promise of [early.kernel, early.initrd, early.net]) {
+        promise.catch(() => {});   // (the start below awaits them and handles what went wrong; this only keeps an early failure from being reported twice)
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- The start screen. What it shows is what the machine is doing: the script under it says where each number comes from. -->
+  <div id="boot">
+    <div class="b-brand">rvwasm</div>
+    <div class="b-say">
+      <h1 id="b-head" aria-live="polite">Getting Linux</h1>
+      <p id="b-sub"></p>
+      <div class="b-do"><a class="b-btn" id="b-check" href="probe.html" hidden>Check this browser</a><button type="button" id="b-console">Show console</button><span id="b-time"></span></div>
+    </div>
+    <div id="b-stack" aria-hidden="true">
+      <div class="b-layer" id="b-kernel"></div>
+      <div class="b-layer" id="b-programs"></div>
+      <div class="b-layer" id="b-disk"></div>
+      <div class="b-layer" id="b-desktop"></div>
+      <div class="b-tag" id="b-t-desktop" style="top: 19.3%"><b>Desktop</b><span></span></div>
+      <div class="b-tag" id="b-t-disk" style="top: 37.3%"><b>Disk</b><span></span></div>
+      <div class="b-tag" id="b-t-programs" style="top: 60.5%"><b>Programs</b><span></span></div>
+      <div class="b-tag" id="b-t-kernel" style="top: 78.1%"><b>Kernel</b><span></span></div>
+    </div>
+  </div>
+  <script>
+    // The start screen. It invents nothing:
+    //   Kernel    the boot image's bytes as they come, then the kernel running (window.linuxOs)
+    //   Programs  the tasks the kernel has made (linuxOs.runner_names); a block is put down when the program of that name starts
+    //   Disk      the pieces that a start reads and how many of them are here (disk-worker.js, BOOT_PIECES and BOOT_HERE). The tiles light up in the
+    //             order the pieces are asked for, which is nearly the order they come in
+    //   Desktop   what splash.js is waiting for, and how many libraries the machine's programs have loaded
+    // It goes when splash.js says that the desktop is there. Without a desktop to wait for (?autostart=0, no disk) the machine's page calls
+    // rvBoot.end(); when the start fails, rvBoot.fail(). Nothing here holds the machine up: it looks ten times a second.
+    window.rvBoot = (() => {
+      const root = document.documentElement, $ = (id) => document.getElementById(id), el = $("boot"), button = $("b-console");
+      // BEGIN boot-art (site-src/art/web_boot.mjs writes this line)
+const ART = {"ratio":0.9405,"parts":{"kernel":[7.195,55.776,85.247,44.224],"programs":[5.669,39.645,88.372,41.353],"p-plasmashell":[13.663,44.429,48.547,24.675],"p-wlserver":[58.721,44.087,23.619,12.44],"p-init":[18.532,64.183,17.151,10.048],"p-bash":[33.648,59.467,17.297,10.458],"p-sh":[48.692,56.186,14.39,9.433],"p-pulseaudio":[60.683,49.487,26.599,12.714],"p-kactivitymanagerd":[22.529,62.816,33.721,16.541],"p-dbus-daemon":[54.142,57.416,23.547,12.645],"p-kded6":[75.218,52.085,17.006,11.825],"disk":[3.634,17.908,92.515,38.824],"disk-lit":[3.634,17.908,92.515,38.824],"desktop":[0,0,100,38.893]},"cam":[[3.23932,-1.18399,-0.26995,7.34387],[-0.60702,-1.19134,-2.97131,11.4139],[0.38075,0.74726,-0.54464,14.81696]],"top":2.235,"cols":88,"pitch":0.0342,"order":[0,4,3911,36,175,39,3910,37,221,247,334,357,8,2660,2675,2676,2035,2680,2036,3846,205,5,396,6,7,1478,1540,1667,1717,1736,1756,1870,1502,1503,1808,1809,1810,179,180,1915,1985,2068,2149,2194,2238,2217,24,1415,1481,1485,1486,3146,200,2661,2033,3912,239,2188,2189,2145,2146,255,2382,2383,2164,2165,1812,1875,2213,2214,2075,2193,2141,2216,2142,2196,1731,1732,2325,1755,2320,333,1508,2237,2138,2139,2140,2133,2077,2078,2079,1737,1958,1733,202,331,198,199,1865,1866,1867,1868,1869,2329,2351,38,1417,1418,1419,2229,2230,230,1544,1532,1533,1534,1535,1668,1669,1670,1671,1672,1531,1726,2210,2211,1948,2212,2018,2021,2019,2020,2022,2023,2024,1954,1955,1785,1878,1988,1989,1990,1991,1992,1993,1994,1995,1996,1997,1998,1999,2000,2001,2002,2003,2004,2005,2006,2007,2008,2009,2010,2011,2012,2013,2014,2015,2016,2017,1754,9,2686,174,25,3208,3749,3848,3854,2034,3744,30,3515,3522,3518,3517,3519,3521,3516,2687,2690,360,1740,1888,2037,3704,3724,3725,2689,11,2813,12,2919,2930,2944,2960,141,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,129,130,131,132,133,134,135,136,137,138,139,140,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,2928,2826,3731,13,2998,17,3038,3060,14,15,16,3053,3057,18,3065,3058,3059,3062,3066,23,3124,3128,3125,3126,3127,2818,2821,2822,1882,1883,1719,1720,1721,1722,1723,1724,1725,1555,2049,1673,1674,1680,1675,1676,1677,1678,1679,1507,1917,1918,1509,1665,2158,2326,1984,2159,3728,3729,1921,1510,1788,1789,1961,2973,3726,3727,2412,1716,2240,1890,2916,2414,2415,2413,2384,2385,1556,1536,1537,1685,1553,1554,1511,1512,1513,1514,1515,1516,1517,1518,1519,1520,1521,1522,1523,1524,1525,1526,1527,1528,1529,1530,2069,1538,1714,1715,1682,1683,1971,1787,2054,2055,1825,2051,2180,1871,1872,1952,1953,1879,2081,2185,2199,2080,1956,1957,2064,2231,1987,2232,2143,2187,2209,2197,2198,2933,2934,2932,3714,3715,3801,3110,3807,3808,3852,3734,3853,3737,3740,3741,3757,3520,3039,3040,3041,3042,3043,3044,3045,3046,3047,3048,3049,3050,3051,3052,3054,3056,3061,3063,3064,3070,3071,3825,3842,3802,3067,3068,3069,2921,2922,3847,3136,231,1697,1539,1541,1546,1691,1692,1693,1694,1695,1696,1708,1709,1710,1690,1686,1687,1688,1689,1545,1734,1684,1543,2233,2422,1559,1560,2386,1068]};
+      // END boot-art
+      const BLOCKS = { plasmashell: "plasmashell", init: "init", bash: "bash", sh: "sh", pulseaudio: "pulseaudio", kactivitymanage: "kactivitymanagerd",
+                       "dbus-daemon": "dbus-daemon", kded6: "kded6" };   // (the kernel keeps 15 letters of a name)
+      const KERNEL_TASK = /^(CPU \d|swapper|kworker|ksoftirqd|migration|cpuhp|rcu|pool_workqueue|kdevtmpfs|kswapd|khvcd|kthreadd|kcompactd|oom_reaper|jbd2|ext4|eth0-rx|wasm-|task |spare)/;
+      const HEAD = { kernel: "Getting Linux", programs: "Starting Linux", disk: "Starting Debian", desktop: "Starting the desktop" };
+      const mb = (n) => (n / 1e6).toFixed(1), clamp = (x) => Math.max(0, Math.min(1, x));
+      const store = { get: () => { try { return JSON.parse(localStorage.getItem("rv-boot-last")) || null; } catch (error) { return null; } },
+                      set: (v) => { try { localStorage.setItem("rv-boot-last", JSON.stringify(v)); } catch (error) { } } };
+      const last = store.get(), on = {}, seen = new Set();
+      let over = false, timer = 0, programs = 0, newest = "", tiles = 0, moved = performance.now(), before = "";
+
+      // ---- the pictures (without them, on a server that has no assets/boot, the words are there all the same)
+      const size = innerHeight * devicePixelRatio > 1000 ? 1500 : 750;
+      const picture = (layer, name, cls = "", tag = "img") => {
+        const e = document.createElement(tag), [x, y, w, h] = ART.parts[name];
+        e.className = cls;
+        e.style.cssText = "left:" + x + "%;top:" + y + "%;width:" + w + "%;height:" + h + "%";
+        if (tag == "img") {
+          e.alt = "";
+          e.onerror = () => e.remove();
+          e.src = "assets/boot/" + name + "-" + size + ".avif";
+        }
+        layer.appendChild(e);
+        return e;
+      };
+      let lit = null, canvas = null;
+      const blocks = {};
+      if (ART) {
+        picture($("b-kernel"), "kernel", "b-dim");
+        picture($("b-kernel"), "kernel", "b-lit");
+        picture($("b-programs"), "programs");
+        for (const name of ["plasmashell", "wlserver", "pulseaudio", "sh", "bash", "init", "kded6", "dbus-daemon", "kactivitymanagerd"]) {   // (the back ones first)
+          blocks[name] = picture($("b-programs"), "p-" + name, "b-block");
+        }
+        picture($("b-disk"), "disk");
+        canvas = picture($("b-disk"), "disk", "", "canvas");
+        lit = new Image();
+        lit.src = "assets/boot/disk-lit-" + size + ".avif";
+        picture($("b-desktop"), "desktop");
+      }
+      // The lit disk's picture, through the outlines of the tiles `from` to `to` of the order: each a box seen from the pictures' camera.
+      const light = (from, to) => {
+        if (!canvas || !lit.complete || !lit.naturalWidth) {
+          return from;
+        }
+        if (canvas.width != lit.naturalWidth) {
+          canvas.width = lit.naturalWidth;
+          canvas.height = lit.naturalHeight;
+        }
+        const c = canvas.getContext("2d"), [px, py, pw, ph] = ART.parts.disk, n = .0155;
+        const at = (x, y, z) => {
+          const [a, b, w] = ART.cam.map((r) => r[0] * x + r[1] * y + r[2] * z + r[3]);
+          return [(a / w * 100 - px) / pw * canvas.width, (b / w * 100 - py) / ph * canvas.height];
+        };
+        c.save();
+        c.beginPath();
+        for (const i of ART.order.slice(from, to)) {
+          const x = (i % ART.cols - (ART.cols - 1) / 2) * ART.pitch, y = -.86 + Math.floor(i / ART.cols) * ART.pitch * 1.02;
+          [[-1, -1, 0], [1, -1, 0], [1, -1, 1], [1, 1, 1], [-1, 1, 1], [-1, 1, 0]].forEach(([u, v, up], k) => {   // (seen from the left and in front)
+            const p = at(x + u * n, y + v * n, ART.top + up * .034);
+            k ? c.lineTo(...p) : c.moveTo(...p);
+          });
+          c.closePath();
+        }
+        c.clip();
+        c.drawImage(lit, 0, 0);
+        c.restore();
+        return to;
+      };
+
+      // ---- the words
+      const tag = (name, text, done) => {
+        const t = $("b-t-" + name), span = t.lastElementChild;
+        if (span.textContent != text) {
+          span.textContent = text;
+        }
+        if (done !== undefined) {
+          t.style.setProperty("--done", clamp(done).toFixed(3));
+        }
+      };
+      const ORDER = ["kernel", "programs", "disk", "desktop"];
+      const put = (name) => {   // a layer comes down onto the ones that are there
+        if (on[name]) {
+          return;
+        }
+        on[name] = true;
+        $("b-" + name).classList.add("b-on");
+        $("b-t-" + name).classList.add("b-on");
+        for (const lower of ORDER.slice(0, ORDER.indexOf(name))) {
+          $("b-" + lower).classList.add("b-under");
+        }
+        $("b-head").textContent = HEAD[name];
+      };
+      const libraries = (os) => {
+        const log = os.dl && os.dl.log;
+        return log ? new Set(log.filter((e) => e.runner !== "main" && e.size).map((e) => e.key)).size : 0;
+      };
+
+      const look = () => {
+        const now = performance.now(), os = window.linuxOs, splash = window.rvSplash ? window.rvSplash.state() : null;
+        const [got, of] = loading.initrd;
+        if (!os) {
+          const part = marks.initrd ? 1 : of ? got / of : 0;
+          const all = marks.initrd && marks.kernel;
+          $("b-kernel").style.setProperty("--got", all ? 1 : (part * .96).toFixed(3));
+          tag("kernel", marks.initrd ? (all ? "Starting" : "Compiling") : of ? mb(got) + " of " + mb(of) + " MB" : got ? mb(got) + " MB" : "Connecting", all ? 1 : part * .96);
+        } else {
+          $("b-kernel").style.setProperty("--got", 1);
+          tag("kernel", "Running", 1);
+          put("programs");
+          for (const task in os.runner_names) {
+            const name = os.runner_names[task];
+            if (seen.has(name)) {
+              continue;
+            }
+            seen.add(name);
+            const program = name.replace(/ \(\d+\)$/, "");
+            if (program.startsWith("jbd2/wda")) {
+              put("disk");
+            }
+            if (KERNEL_TASK.test(program)) {
+              continue;
+            }
+            programs++;
+            newest = BLOCKS[program] || program;
+            if (blocks[newest]) {
+              blocks[newest].classList.add("b-on");
+            }
+          }
+          if (splash && (splash.pid || splash.finished) && blocks.wlserver) {
+            blocks.wlserver.classList.add("b-on");
+          }
+          // (kded6 comes about when the desktop is up, before or after)
+          const up = Object.keys(blocks).filter((name) => name != "kded6" && blocks[name].classList.contains("b-on")).length;
+          tag("programs", programs ? programs + " started, " + newest + " last" : "Waiting for the first one", ART ? up / (Object.keys(blocks).length - 1) : 0);
+          let need = 0, here = 0;
+          for (const words of os.disks) {
+            need += words ? words[12] : 0;
+            here += words ? words[13] : 0;
+          }
+          tag("disk", !need ? (on.disk ? "Read as it is needed" : "Waiting for Linux") : here < need ? here + " of " + need + " pieces are here" : "All " + need + " pieces are here", need ? here / need : 0);
+          if (ART && on.disk && need) {
+            const want = Math.round(ART.order.length * here / need);
+            if (want > tiles) {
+              tiles = light(tiles, Math.min(want, tiles + 70));
+            }
+          }
+          if (splash && (splash.pid || splash.finished)) {
+            put("desktop");
+            const n = libraries(os), waiting = splash.text.replace(/…$/, "") || "Loading desktop";
+            tag("desktop", waiting + (n && /^Loading/.test(waiting) ? ", " + n + " libraries so far" : ""), splash.stages.length / 7);
+          }
+        }
+        // the time, and what the last start took
+        const state = got + " " + programs + " " + ($("b-t-disk").textContent) + ($("b-t-desktop").textContent);
+        if (state != before) {
+          before = state;
+          moved = now;
+        }
+        if (now > 2500) {
+          $("b-time").textContent = Math.round(now / 1000) + " s" + (last ? ", last time " + Math.round(last.ms / 1000) + " s" : "");
+        }
+        if (now - moved > 45000) {
+          $("b-sub").textContent = "Nothing has changed for a while. A slow connection or an older computer can take a few minutes; the console says what the machine is doing.";
+        }
+        // is the desktop there (or a splash that the person chose in System Settings, which is theirs to look at)
+        const theirs = splash && splash.shown && splash.theme && splash.theme != "org.kde.breeze.desktop" && splash.theme != "None";
+        const drawn = window.rvDisplay && window.rvDisplay.stats && window.rvDisplay.stats.windows >= 2;
+        if (theirs || (splash ? splash.finished : drawn)) {
+          if (!theirs) {
+            root.classList.add("rv-unsplash");
+            setTimeout(() => root.classList.remove("rv-unsplash"), 1600);
+            store.set({ ms: Math.round(now) });
+          }
+          end();
+        }
+      };
+
+      const end = () => {
+        if (over) {
+          return;
+        }
+        over = true;
+        clearInterval(timer);
+        marks.shown = Math.round(performance.now());
+        el.classList.add("b-out");
+        root.classList.remove("rv-boot");
+        setTimeout(() => el.remove(), 480);
+        const screen = $("screen");
+        if (screen && !root.classList.contains("rv-console")) {
+          screen.focus({ preventScroll: true });
+        }
+      };
+      const fail = (error) => {
+        if (over) {
+          return;
+        }
+        clearInterval(timer);
+        let wasm64 = false;
+        try {
+          wasm64 = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 2, 18, 1, 3, 101, 110, 118, 6, 109, 101, 109, 111, 114, 121, 2, 7, 0, 128, 128, 16]));
+        } catch (ignored) {
+        }
+        const lacks = [!wasm64 && "64-bit WebAssembly memory", !window.crossOriginIsolated && "shared memory"].filter(Boolean);
+        el.classList.add("b-fail");
+        $("b-head").textContent = lacks.length ? "This browser can’t run the machine" : "The machine didn’t start";
+        $("b-sub").textContent = lacks.length ? "It is missing " + lacks.join(" and ") + ". A current Chrome, Edge or Firefox on a computer has both."
+          : (error && error.message ? error.message.slice(0, 200) + ". " : "") + "Reload the page to try again; the console has the details.";
+        $("b-check").hidden = !lacks.length;
+        $("b-time").textContent = "";
+      };
+      const toggle = (open = !root.classList.contains("rv-console")) => {
+        root.classList.toggle("rv-console", open);
+        button.textContent = open ? "Hide console" : "Show console";
+        const target = open ? document.querySelector("#terminal textarea") : $("screen");
+        if (target) {
+          target.focus({ preventScroll: true });
+        }
+        window.dispatchEvent(new Event("rv-console"));
+      };
+
+      root.classList.add("rv-boot");
+      $("b-sub").textContent = last ? "" : "The first start downloads about 190 MB. Your browser keeps it, so the next one is quicker.";
+      button.addEventListener("click", () => toggle());
+      for (const name of ORDER.slice(1)) {
+        tag(name, "Waiting", 0);
+      }
+      put("kernel");
+      timer = setInterval(look, 100);
+      look();
+      return { end, fail, console: toggle, get over() { return over; } };
+    })();
+  </script>
+  <!-- Says that the relay has this machine wait for the network, see netBanner below; hidden otherwise. -->
+  <div id="netbanner" role="status" aria-live="polite" hidden></div>
+  <!-- Says that the browser removed this site's storage, see storageNote below; hidden otherwise. -->
+  <div id="storagenote" role="alert" hidden>
+    <span id="storagenote-text"></span>
+    <button type="button" onclick="document.getElementById('storagenote').hidden = true">OK</button>
+  </div>
+  <!-- The machine's display (click it to give it the keyboard), and the serial console: below it, or over the start screen and the desktop as a drawer. -->
+  <canvas id="screen" tabindex="0" width="1024" height="768"></canvas>
+  <div id="display"></div>
+  <div id="terminal" tabindex="0"></div>
+  <!-- Everything from here on is read after the start screen is drawn and the downloads are under way. -->
   <script>
     // The relay shares the network of one public address between the machines behind it (campus and public wifi have
     // many people on one): a machine beyond the limit waits until someone goes idle. The relay says so in a TEXT
@@ -381,6 +838,7 @@
       };
     })();
   </script>
+  <link rel="stylesheet" href="xterm.css">
   <script src="linux.js"></script>
   <!-- The store of translated code that every process shares and this browser keeps (jitcache.js). -->
   <script src="jitcache.js"></script>
@@ -397,89 +855,11 @@
   <!-- The machine at full speed while the page is not in front (background.js says how; ?background=off). -->
   <script src="background.js"></script>
   <script>
-    const variant = "wasm64_nommu";
-    // The files a build changes (the kernel, the boot image, the Workers' scripts) are asked for by the SAME address on every visit. The
-    // server sends them with "no-cache" and an ETag, so the browser asks "has this changed?" (answer 304, no body) before it uses its copy:
-    // never a stale kernel, and a return visit takes the 2.4 MB kernel (with the machine code the browser compiled for it last time, which
-    // only a response from the HTTP cache can bring back) and the 15 MB boot image from the cache. (The address used to carry the load time
-    // ("?v=<ms>"): a new address every visit, so every visit downloaded both again and the browser's compiled code was never found.)
-    // The requests that say it themselves use cache: "no-cache" (validate first, whatever headers the server sends). ?nocache on the page's
-    // address brings the old behaviour back (a new address for every file every time), for a server that sends no validators.
-    const query = new URLSearchParams(location.search);
-    const stamp = query.has("nocache") ? "v=" + Date.now() : "";
-    const url_of = (name, ...pairs) => { const all = [stamp, ...pairs].filter(Boolean); return name + (all.length ? "?" + all.join("&") : ""); };
     let output = "";
     let os = null;
     let resolveReady;
     window.linuxReady = new Promise((resolve) => { resolveReady = resolve; });
     window.linuxLog = [];
-    // When each step of the start was done, in ms after the page's navigation began (performance.now(); tools read it: tests/wasmdyn/return-visit.sh).
-    const marks = window.rvStartMarks = {};
-    const mark = (name) => { marks[name] = Math.round(performance.now()); };
-    // The start, in parallel: everything the machine needs that does not depend on another answer is asked for NOW, before the page's scripts
-    // have all run (this script comes after them, but the downloads below do not wait for the rest of the page). The kernel is compiled as it
-    // downloads; the boot image, the site's settings (then the relay's address after them) and the emulator's hash all travel at once.
-    // Before, each of these started when the one before it was done (kernel compiled, then the boot image, then the settings, then the
-    // relay). Measured (the manual test sheets): on a fast link the whole phase is 0.25 s, on a 20 Mbit/s link the machine
-    // starts when the boot image is down either way (7.7 s); a page-side prefetch of the first pieces, tried here, only delayed the boot
-    // image (machine start 14.5 s) and was dropped.
-    const early = {};
-    {
-      const image = query.get("image");
-      early.kernel = WebAssembly.compileStreaming(fetch(url_of("vmlinux-" + variant + ".wasm"), { cache: "no-cache" })).then((module) => { mark("kernel"); return module; });
-      early.initrd = fetch(url_of("initramfs-" + (image ? image + "-" : "") + variant + ".cpio.gz"), { cache: "no-cache" })
-        .then((response) => response.arrayBuffer()).then((bytes) => { mark("initrd"); return bytes; });
-      // What the server says the defaults are (docker/serve.py's rv-site.json: the relay's port and the disk, as docker-compose.yml set them
-      // up); the dev server has no such file, and the defaults are the ones in the code below.
-      early.site = fetch("rv-site.json", { cache: "no-store" }).then((answer) => answer.ok ? answer.json() : {}).catch(() => ({})).then((site) => { mark("site"); return site; });
-      early.sha = fetch(url_of("rv.sha256"), { cache: "no-cache" }).then((r) => r.ok ? r.text() : "", () => "");
-      // The network relay (tools/net-relay.py): on this host, port 8001 (or the site's), unless ?net=URL or ?net=off says otherwise.
-      early.net = early.site.then(async (site) => {
-        const net_param = query.get("net");
-        // (A server behind a reverse proxy names a path on its own address instead of a port: "net_path": "/relay" is wss://HOST/relay when
-        // the page came over https, docs/deploy.md.)
-        // A static site (docs/static-hosting.md) has no relay of its own: its rv-site.json says "net": "off" (no network, and no request to look for
-        // one), or "net_url": "wss://HOST[:PORT][/PATH]" (a relay somewhere else; ws:// is for a relay on localhost). ?net= in the address wins over both.
-        const net_default = typeof site.net_path == "string" && /^\/[A-Za-z0-9_\/-]*$/.test(site.net_path)
-          ? (location.protocol == "https:" ? "wss://" : "ws://") + location.host + site.net_path.replace(/\/$/, "")
-          : typeof site.net_url == "string" && /^wss?:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?(\/[A-Za-z0-9_\/-]*)?$/.test(site.net_url)
-            ? site.net_url.replace(/\/$/, "")
-            : "ws://" + location.hostname + ":" + (Number(site.net_port) || 8001);
-        let net_url = net_param == "off" || (!net_param && site.net == "off") ? null : net_param || net_default;
-        // An address of this machine's own on the relay's network: the relay has one for every page that asks. (The last number of
-        // 10.0.5.N. If the relay does not answer, a random one, never the same for every visitor: a relay refuses a second machine with an
-        // address that is taken.)
-        let net_address = 2 + Math.floor(Math.random() * 249);
-        if (net_url) {
-          // (A relay that is busy says 429 or 503 with Retry-After: wait that long, a few times, before taking a number of our own.)
-          for (let attempt = 0; attempt < 4; attempt++) {
-            try {
-              const answer = await fetch(net_url.replace(/^ws/, "http") + "/address", { cache: "no-store" });
-              if (answer.ok) {
-                net_address = Number(await answer.text()) || net_address;
-                break;
-              }
-              if (answer.status != 429 && answer.status != 503) {
-                break;
-              }
-              const wait = Math.min(Math.max(Number(answer.headers.get("Retry-After")) || 2, 1), 10);
-              console.log("[net] rvRelay is busy (" + answer.status + "), asking again in " + wait + " s");
-              await new Promise((resolve) => setTimeout(resolve, wait * 1000));
-            } catch (error) {
-              break;
-            }
-          }
-          // ctl=1: this page understands the relay's messages about who has the network (netBanner, in the head)
-          net_url += "/?ip=" + net_address + "&ctl=1";
-        }
-        mark("relay");
-        return { site, net_url, net_address };
-      });
-      for (const promise of [early.kernel, early.initrd, early.net]) {
-        promise.catch(() => {});   // (the start below awaits them and handles what went wrong; this only keeps an early failure from being reported twice)
-      }
-    }
-
     // Run one shell command. The marker is printed by the shell after the command, with
     // its exit status; the echoed command line has "$?" there instead of digits.
     window.linuxRun = (command, timeoutMs = 30000) => new Promise((resolve) => {
@@ -580,7 +960,7 @@
     window.linuxType = (text) => os.key_input(text);
 
     document.addEventListener("DOMContentLoaded", async () => {
-      const term = new Terminal({ cols: 120, rows: 30 });
+      const term = new Terminal({ cols: 120, rows: 30, fontSize: 13, fontFamily: '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace' });
       term.open(document.getElementById("terminal"));
       const log = (text) => {
         window.linuxLog.push(text);
@@ -947,6 +1327,13 @@
         window.linuxJitCache = jit_cache;  // (for tools: jitcache.info(linuxJitCache))
         term.onData((data) => os.key_input(data));
         window.linuxOs = os;  // (for tools that look at the machine from outside: its memory, its disks' words)
+        // The start screen waits for the desktop. When the shell's prompt is there and /init has not said that it starts one (?autostart=0, a disk
+        // without a desktop, no disk), there is none to wait for: the console is the machine then.
+        window.linuxReady.then(() => {
+          if (!/autostart: (?!off)/.test(output)) {
+            window.rvBoot.end();
+          }
+        });
         if (os.dl && os.dl.enabled && disk && params.get("warm") !== "0") {
           // (see disk-warm above)
           const names = new Set(disk.map((d) => d.name));
@@ -1007,22 +1394,10 @@
         }
       } catch (error) {
         log("Linux/Wasm failed with (" + error.name + "): " + error.message + "\n" + error.stack);
+        window.rvBoot.fail(error);
         throw error;
       }
     });
   </script>
-</head>
-<body>
-  <!-- Says that the relay has this machine wait for the network, see netBanner in the head; hidden otherwise. -->
-  <div id="netbanner" role="status" aria-live="polite" hidden></div>
-  <!-- Says that the browser removed this site's storage, see storageNote in the head; hidden otherwise. -->
-  <div id="storagenote" role="alert" hidden>
-    <span id="storagenote-text"></span>
-    <button type="button" onclick="document.getElementById('storagenote').hidden = true">OK</button>
-  </div>
-  <!-- The machine's display (click it to give it the keyboard), and below it the serial console. -->
-  <canvas id="screen" tabindex="0" width="1024" height="768"
-          style="display: block; max-width: 100%; background: #000; outline: none; margin-bottom: 8px;"></canvas>
-  <div id="display"></div>
-  <div id="terminal" tabindex="0"></div>
 </body>
+</html>

@@ -171,7 +171,7 @@ step plasmashell-plugins "libplasma" bash -c ". $T/env.sh; python3 $T/static-plu
 Q=$NQ_BUILD/nq-qml-scan
 step plasmashell-qml-scan "" bash -c "rm -rf $Q && mkdir -p $Q && R=$HOME/rvwasm/debian-root-kde && \
 	cd \$R && find usr/share/plasma usr/lib/riscv64-linux-gnu/qt6/qml/org/kde \( -name '*.qml' -o -name '*.js' -o -name qmldir \) \
-	| cpio -pdm --quiet $Q"
+	| cpio -pdm --quiet $Q && cp $T/qml-extra/*.qml $Q/"
 kf libkscreen "kwayland plasma-wayland-protocols kconfig kcoreaddons"
 kf krunner "kconfig kcoreaddons ki18n kitemmodels kwindowsystem"
 # --- The full build (NQ_FULL=1, native/run/full-build.sh): the rest of what Plasma widgets and global themes

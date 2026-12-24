@@ -28,6 +28,7 @@ t = sys.argv[1] + "/out"
 ok = lambda c, m: c or sys.exit("FAIL: " + m)
 ok(open(t + "/index.html").read() == "<html>page</html>", "index.html")
 ok(os.path.isfile(t + "/dev.html"), "dev.html")
+ok(os.path.isfile(t + "/assets/fonts/inter.woff2") and os.path.isfile(t + "/assets/boot/kernel-750.avif"), "the start screen's pictures and fonts")
 files = sorted(os.listdir(t + "/disk"))
 ok(files == sorted(["home", "release", hashlib.sha256(b"AAAA").hexdigest() + ".bin", hashlib.sha256(b"BBBB").hexdigest() + ".bin"]), "pieces " + str(files))
 m = json.load(open(t + "/disk/release/manifest.json"))

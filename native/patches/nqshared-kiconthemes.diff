@@ -1,0 +1,26 @@
+--- a/src/kicontheme.cpp
++++ b/src/kicontheme.cpp
+@@ -48,6 +48,12 @@
+ {
+     // postpone until QGuiApplication applies initial palette
+     QTimer::singleShot(0, [] {
++        // nativeqt: only for a GUI application (qGuiApp is just a cast of QCoreApplication::instance()). This is a Q_COREAPP_STARTUP_FUNCTION: it also runs in a QCoreApplication program that
++        // links KIconThemes (a KIO worker, kiod, the KNewStuff handler), where KColorSchemeManager::instance() calls
++        // QGuiApplication::setPalette() without a QGuiApplication: a null function pointer, "function signature mismatch" under wasm.
++        if (!QCoreApplication::instance() || !QCoreApplication::instance()->inherits("QGuiApplication")) {
++            return;
++        }
+         // follow the system color, construct the global manager for that
+         (void)KColorSchemeManager::instance();
+     });
+@@ -120,6 +126,10 @@
+ 
+     // postpone until QGuiApplication applies initial palette
+     QTimer::singleShot(0, [] {
++        // nativeqt: as above, a QCoreApplication program has no palette to set
++        if (!QCoreApplication::instance() || !QCoreApplication::instance()->inherits("QGuiApplication")) {
++            return;
++        }
+         // follow the system color, construct the global manager for that
+         (void)KColorSchemeManager::instance();
+     });

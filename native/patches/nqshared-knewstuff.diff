@@ -1,0 +1,51 @@
+KNewStuff 6.13.0, two fixes so that "Get New ..." lists entries in the shared (dylinked) build:
+1. SearchRequest::pageSize() returned d->page: every request the quick engine rebuilt went out with pagesize=0 on page 0.
+2. AtticaRequester/AtticaProvider cast the Attica job with dynamic_cast<ListJob<Content> *> (ItemJob<Content>, ItemJob<Config>):
+   across the modules ld-wasm links (libKF6Attica, libKF6NewStuffCore) the type_info is not the same object, the cast gives
+   nullptr, itemList() then reads an empty list from address 0 and the dialog says "No items found" (kf.attica said "received
+   categories: 20", KNS "count: 0"). The signal's sender is known to be that job type: static_cast.
+diff -u a/src/attica/atticaprovider.cpp b/src/attica/atticaprovider.cpp
+--- a/src/attica/atticaprovider.cpp	2025-04-04 09:01:59.000000000 -0500
++++ b/src/attica/atticaprovider.cpp	2026-10-14 16:59:54.874571145 -0500
+@@ -301,7 +301,7 @@
+         return;
+     }
+ 
+-    auto *job = dynamic_cast<ItemJob<Attica::Config> *>(baseJob);
++    auto *job = static_cast<ItemJob<Attica::Config> *>(baseJob);
+     Attica::Config config = job->result();
+     m_version = config.version();
+     m_supportsSsl = config.ssl();
+diff -u a/src/attica/atticarequester.cpp b/src/attica/atticarequester.cpp
+--- a/src/attica/atticarequester.cpp	2025-04-04 09:01:59.000000000 -0500
++++ b/src/attica/atticarequester.cpp	2026-10-14 16:59:54.873571034 -0500
+@@ -61,7 +61,7 @@
+ void AtticaRequester::detailsLoaded(BaseJob *job)
+ {
+     if (m_provider->jobSuccess(job)) {
+-        auto *contentJob = dynamic_cast<ItemJob<Content> *>(job);
++        auto *contentJob = static_cast<ItemJob<Content> *>(job);
+         Content content = contentJob->result();
+         auto entry = entryFromAtticaContent(content);
+         entry.setEntryRequestedId(job->property("providedEntryId").toString()); // The ResultsStream should still known that this entry was for its query
+@@ -121,7 +121,7 @@
+         return;
+     }
+ 
+-    auto *listJob = dynamic_cast<ListJob<Content> *>(job);
++    auto *listJob = static_cast<ListJob<Content> *>(job);
+     const Content::List contents = listJob->itemList();
+ 
+     Entry::List entries;
+diff -u a/src/core/searchrequest.cpp b/src/core/searchrequest.cpp
+--- a/src/core/searchrequest.cpp	2025-04-04 09:01:59.000000000 -0500
++++ b/src/core/searchrequest.cpp	2026-10-14 16:59:54.883572148 -0500
+@@ -46,7 +46,7 @@
+ 
+ int SearchRequest::pageSize() const
+ {
+-    return d->page;
++    return d->pageSize;
+ }
+ 
+ SearchRequest SearchRequest::nextPage() const

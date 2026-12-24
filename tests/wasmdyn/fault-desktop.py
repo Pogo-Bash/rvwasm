@@ -47,6 +47,10 @@ if shell:
     old = '"$NQ_PLASMASHELL" --no-respawn "$@"'
     assert src.count(old) == 1
     src = src.replace(old, '/tmp/rv-fault.sh "$NQ_PLASMASHELL" --no-respawn "$@"')
+    # (the supervisor starts the native shell without the sh and env in front of it: from this word on)
+    old = 'while [ "$1" != "$NQ_PLASMASHELL" ]; do shift; done'
+    assert src.count(old) == 1
+    src = src.replace(old, 'while [ "$1" != /tmp/rv-fault.sh ]; do shift; done')
 if server:
     anchor = "\tstart_server || exit 1\n"
     assert src.count(anchor) == 1

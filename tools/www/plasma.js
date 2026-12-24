@@ -589,16 +589,22 @@
   let lastFiles = null, home = "/root";
   const listeners = [];
 
-  let lastJson = "";
+  // What a theme is built from, as one text: the configuration files, without those of plasmashell's own panels and wallpaper while plasmashell
+  // is the desktop's shell (the page draws neither then). plasmashell writes its panels' file again and again as it starts, and every time was
+  // a whole build of the theme, some seven of them at the busiest moment of a start.
+  const SHELL_FILES = /\/(plasma-org\.kde\.plasma\.desktop-appletsrc|plasmashellrc)$/;
+  const shellIsNative = () => !!(window.rvDisplay && window.rvDisplay.nativeShell && window.rvDisplay.nativeShell());
+  const signature = (files) => {
+    const native = shellIsNative();
+    return JSON.stringify([native, home, Object.keys(files).filter((f) => !(native && SHELL_FILES.test(f))).sort().map((f) => [f, files[f]])]);
+  };
+  let builtFrom = null;		// the signature of the last build's files (or of the one that is running)
   const configured = (m) => {
-    const json = JSON.stringify(m.files || {});
-    if (json === lastJson && theme) {
-      return;	// (the same files again: nothing to do)
-    }
-    lastJson = json;
     if (theme) {
       const changed = Object.keys(m.files || {}).filter((f) => (m.files[f] || null) !== (lastFiles[f] || null));
-      note("plasma: configuration changed: " + (changed.join(" ") || "(none)"));
+      if (changed.length) {
+        note("plasma: configuration changed: " + changed.join(" "));
+      }
     }
     lastFiles = m.files || {};
     home = m.home || "/root";
@@ -606,11 +612,15 @@
       again = true;
       return;
     }
+    const from = signature(lastFiles);
+    if (theme && from === builtFrom) {
+      return;	// (nothing in them that the theme is made of has changed)
+    }
+    builtFrom = from;
     building = build().catch((error) => note("plasma: " + (error && error.stack || error))).then(() => {
       building = null;
       if (again) {
         again = false;
-        lastJson = "";
         configured({ files: lastFiles, home });
       }
     });
@@ -3026,8 +3036,14 @@
       return theme ? theme.serial : 0;
     },
     onChange: (f) => listeners.push(f),
+    // The desktop's shell is plasmashell now, or no longer: with the page's own panels the files left out above count again.
+    shellChanged: () => {
+      if (lastFiles) {
+        configured({ files: lastFiles, home });
+      }
+    },
     reload: () => {
-      lastJson = "";
+      builtFrom = null;
       fileCache.clear();
       listCache.clear();
       frameCache.clear();

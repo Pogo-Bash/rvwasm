@@ -28,6 +28,7 @@ offer for source is in [../THIRD-PARTY.md](../THIRD-PARTY.md).
 | `qml-stubs/` | QML stand-ins for the parts of KPipeWire and the keyboard KCM that are not built |
 | `tests/` | small Qt programs used to check the toolchain |
 | `patches/nativeqt-*.diff` | our patches (below) |
+| `shared/` | the other native programs (Konsole, Dolphin, Kate, KWrite, KCalc, Okular, Gwenview, Ark, System Settings, the activity manager), built with **shared** Qt and KDE libraries; `patches/nqshared-*.diff` are their patches. [shared/README.md](shared/README.md) is the working log |
 
 ## Upstream sources (exact versions)
 
@@ -81,6 +82,24 @@ Applied by the scripts, once per source tree: Qt (`qt-prep.sh`, after Debian's p
 | `nativeqt-libxkbcommon.diff` | libxkbcommon | reads files instead of mapping them shared |
 | `nativeqt-sqlite.diff` | SQLite | WAL mode without a shared wal-index |
 | `nativeqt-llvm18-runtimes.diff` | libc++ and libc++abi 18 | a destructor returns its argument in WebAssembly (`__cxa_init_primary_exception`) |
+
+The patches named `nqshared-NAME.diff` are for the build with shared libraries (`shared/`) and are applied by
+`shared/build-kf-shared.sh NAME`. Most switch off parts that need X11, speech or a missing library. The larger ones:
+
+| Patch | To | What it changes |
+|---|---|---|
+| `nqshared-kactivitymanagerd.diff` | kactivitymanagerd 6.3.6 | a program without a window (no Widgets, KIO or KCrash); its plugins, Qt's SQLite driver and SQLite (without `long double`) linked in; if it keeps dying at its start, Debian's build of it takes over |
+| `nqshared-dolphin.diff` | Dolphin | no Phonon (the media preview is an empty widget) and no X11; a folder's contents are counted the portable way |
+| `nqshared-plasma-integration.diff` | plasma-integration | the platform theme without X11 |
+| `nqshared-qtbase-vfork.diff` | Qt base | QProcess for a program with shared libraries (no `fork`) |
+
+## Building the programs with shared libraries
+
+After the steps below up to 5: `native/shared/prep-sysroot.sh`, `native/shared/build-qt-shared.sh qtbase qtwayland`,
+`native/shared/build-clib-shared.sh`, `native/shared/build-icu-shared.sh`, then `native/shared/build-kf-shared.sh NAME...`
+in the order `shared/README.md` gives, and `native/shared/build-nqs-image.sh` for the disk image.
+`native/shared/patch-nqs-image.sh` puts single files into an existing image, which is how the activity manager got onto
+the published one; a start-to-finish run of this list, from nothing, has not been done in this form.
 
 ## Building plasmashell from these sources
 

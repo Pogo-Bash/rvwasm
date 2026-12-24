@@ -120,6 +120,12 @@ How it works:
   (`https://disk.plasmaontheweb.com/disk/`) and `hashes`. The `id` does not change, so browsers keep their copy of the disk.
   A piece never changes under its name: an update can never serve a stale cached piece, and two disks share the pieces they
   have in common.
+- `tools/r2-publish.py --pack` adds a brotli copy of a piece (`<sha256>.br.bin`, `Content-Encoding: br`). **Check a new one only
+  with a client that says `Accept-Encoding: br`** (macOS's `curl --compressed` does not): Cloudflare unpacks the object for the
+  first client that cannot read brotli, keeps *that* copy for the site's `Origin`, and gives everybody near that edge the whole
+  megabyte from then on. The bytes are right, only the download is bigger. (Happened with the six pieces of 2026-12-24.)
+- A disk that differs from the live one in a few pieces: the new objects to the bucket, the same pieces to the site's own
+  `disk/NAME/`, then the manifest.
 - The page (`tools/www/disk-worker.js`) reads `manifest.json` from the site (the manifest is never on the bucket: it is
   what switches the site to a new disk, in one step) and fetches each piece from `base + hash + ".bin"` with a plain
   CORS request, which is also what the page's `Cross-Origin-Embedder-Policy: require-corp` needs for a file from another
@@ -151,6 +157,12 @@ How it works:
   or changes it leaves the visitors' kept disks alone. A release with another `id` carries the list over by piece hash
   until the next trace. `tests/disk-worker-pool.js` covers the pool (priority, a piece asked once, read-ahead, the boot
   list, bounds, fallbacks, Retry-After).
+- **The boot scripts go together**: `/init`, `debian`, the desktop script, `rv-do` (their small commands in one process, `tools/x/rv-do.c`) and
+  `nqs-copy` (`/init` gives it the directories to copy). `docker/patch-dist.sh` puts all of them into the boot image, and with them
+  `docker/boot/menu-cache`, the KDE menu cache a first visit would make. That one is used only if it was made from exactly the disks and
+  files that are there: after a new release or nqs disk, or a change in `tools/x/xdg`, make it again with `tools/menu-cache.py` (it says how).
+  Without that nothing breaks; a first visit makes its own, some 2 s before the panel. (The one here was made on 2026-12-24 with the desktop
+  script that was live then. This tree's script names other directories and another language to KDE, so it does not take that one.)
 - The page's `Content-Security-Policy`: there is none today. If one is added, `connect-src` must include the bucket's domain.
 
 Set up once (Cloudflare):

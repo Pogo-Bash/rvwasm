@@ -60,6 +60,10 @@ for d in dirs:
     for a in sorted(glob.glob(d + "/**/*.a", recursive=True)):
         if "/CMakeFiles/" in a or "/autotests/" in a or "/tests/" in a:
             continue
+        # NetworkManagerQt's second archive, for its autotests' fake network service (NMQT_STATIC: another bus name, the session bus): the same
+        # classes as libKF6NetworkManagerQt.a
+        if os.path.basename(a) == "libKF6NetworkManagerQt_static.a":
+            continue
         # KIO's daemons' modules and URI filters (separate processes' or optional parts; two of them
         # define the same internal category() as the other, which a static link cannot have twice)
         if re.search(r"kpasswdserver|urifilter|kuriikws|kurisearch|kiod|kssld|kioexecd|fixhosturi|localdomainuri|kshorturi", os.path.basename(a)):
@@ -96,6 +100,11 @@ for d in dirs:
                 u = subprocess.run([nm, "-u", o], capture_output=True, text=True).stdout
                 for want in re.findall(r"_Z\d+qt_static_plugin_(\w+)v", u):
                     aliases.append((want, d, t[:-len("_init")]))
+        elif re.search(r"/KF6NewStuffWidgets\.dir/.*/qrc_resources\.cpp\.o$", o):
+            # KNewStuffWidgets' qrc (qrc:/knswidgets/page.qml, the dialog of "Get New ..." in plasmashell's widget explorer): an AUTORCC resource of a
+            # static library, whose only object nothing refers to, so it is not linked: "Error creating QtQuickDialogWrapper component" and a white window.
+            # (Only this one: every autogen qrc_resources.cpp.o defines the same qInitResources_resources.)
+            objects.append(o)
         elif o.endswith("_qmltyperegistrations.cpp.o"):
             # A module's QML_ELEMENT types are registered by a static object in this file, which nothing
             # refers to: from an archive it would never be linked (PlasmaCore.ToolTipArea "is not a type").

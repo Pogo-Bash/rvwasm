@@ -56,11 +56,47 @@
 #
 # Run inside the Debian system (`debian desktop` from Linux/Wasm).
 
+# Every program started here costs a process, 40-100 ms under the emulator, and what stands before `plasmashell` below is what a person
+# waits for. So the shell does the small things itself (the functions here), what needs nothing from the rest runs beside it
+# (the system bus, the menu's cache), and waiting for a file is one native program (rv-do wait, tools/x/rv-do.c) that looks every
+# 5 ms, not a `sleep 0.1` a time. Without rv-do (an older boot image) it is `sleep` again.
+RVDO=/run/wlserver/rv-do
+[ -x $RVDO ] || RVDO=
+wait_for() {   # wait_for SECONDS PID FILE[:FILE]...: until each is there (one of those with a colon between them); 1: too late, 2: PID (if not 0) is gone
+	if [ -n "$RVDO" ]; then
+		$RVDO wait "$@"
+		return $?
+	fi
+	i=$(($1 * 10)) pid=$2
+	shift 2
+	for f; do
+		until [ -e "${f%%:*}" ] || [ -e "${f##*:}" ]; do
+			[ "$pid" = 0 ] || kill -0 "$pid" 2> /dev/null || return 2
+			[ $i -gt 0 ] || return 1
+			i=$((i - 1))
+			sleep 0.1
+		done
+	done
+}
+gone() {   # rm -f, when there is something to remove
+	for f; do
+		if [ -e "$f" ] || [ -L "$f" ]; then rm -f "$@"; return; fi
+	done
+}
+first_line() {   # the first line of a file, in $line (empty if there is none)
+	line=
+	[ ! -r "$1" ] || IFS= read -r line < "$1"
+}
+seconds() {   # since the machine started, in $seconds
+	read -r seconds line < /proc/uptime
+	seconds=${seconds%.*}
+}
+
 # There is no D-Bus here: programs are told not to look for the buses they can do without.
 export NO_AT_BRIDGE=1
 export GDK_BACKEND=x11
 export XDG_RUNTIME_DIR=/tmp/runtime-root
-mkdir -p -m 700 $XDG_RUNTIME_DIR
+[ -d $XDG_RUNTIME_DIR ] || mkdir -p -m 700 $XDG_RUNTIME_DIR   # (`debian` makes it with its mounts)
 export PATH=$PATH:/usr/games
 # Programs started from the desktop start where a person's files are.
 cd "$HOME" 2> /dev/null
@@ -77,10 +113,10 @@ sound_start() {
 	[ "${RV_SOUND:-1}" = 0 ] && return
 	[ -e /dev/snd/pcmC0D0p ] || return
 	if [ "$RV_SOUND" != pipewire ] && command -v pulseaudio > /dev/null; then
-		pulseaudio --check 2> /dev/null && return
+		[ -e "$XDG_RUNTIME_DIR/pulse/pid" ] && pulseaudio --check 2> /dev/null && return
 		# (ALSA's snippet for the A/52 (AC-3) encoder makes PulseAudio's card probe load the a52 plugin, which links libavcodec and, with it,
 		# libcodec2, x265, aom, SvtAv1, jxl, rsvg ... about 60 MiB read at every first boot for nothing: no program here sends A/52.)
-		rm -f /etc/alsa/conf.d/60-a52-encoder.conf 2> /dev/null
+		gone /etc/alsa/conf.d/60-a52-encoder.conf 2> /dev/null
 		pulseaudio --daemonize=yes --exit-idle-time=-1 --log-target=file:/root/sound.log \
 			-L "module-alsa-card device_id=0 name=wasm card_name=wasm" 2> /dev/null
 	elif command -v pipewire > /dev/null && command -v wireplumber > /dev/null; then
@@ -129,7 +165,13 @@ sound_start &   # (not waited for: PulseAudio takes about a second, and nothing 
 # RV_WALLET_DEFAULTS=0 leaves both alone.
 wallet_defaults() {
 	[ "${RV_WALLET_DEFAULTS:-1}" = 0 ] && return
-	if [ -d /etc/chromium.d ] && ! grep -qs -e 'password-store=basic' /etc/chromium.d/zz-rvwasm-password-store; then
+	told=
+	if [ -r /etc/chromium.d/zz-rvwasm-password-store ]; then
+		while IFS= read -r line; do
+			case $line in *password-store=basic*) told=1 ;; esac
+		done < /etc/chromium.d/zz-rvwasm-password-store
+	fi
+	if [ -d /etc/chromium.d ] && [ -z "$told" ]; then
 		cat > /etc/chromium.d/zz-rvwasm-password-store 2> /dev/null <<-'END'
 		# rvwasm (tools/x/desktop): no KDE Wallet for Chromium here (see wallet_defaults there).
 		export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --password-store=basic"
@@ -147,6 +189,8 @@ wallet_defaults() {
 }
 wallet_defaults
 
+# (Three parts: the environment, which the shell does by itself; kde_menu, the cache of the programs, which is made again when it is
+# out of date; kde_system_bus. `desktop wayland` runs the last two beside the rest.)
 # KDE and Qt without a graphics processor: Qt Quick draws in software, Qt does
 # not look for OpenGL, and the window manager does not composite (which it
 # can only do with OpenGL).
@@ -184,9 +228,13 @@ kde_environment() {
 		# The disk is built reproducibly (every time stamp fixed), so a new nqs disk with more launchers looks unchanged to
 		# KService, and a home disk's menu cache from an older one keeps showing only what that one had. Its info.txt names the
 		# build: when that changes, the cache is made again (below, with the menu's).
-		nqs_build=$(cksum < /opt/nq-shared/share/nqs/info.txt 2> /dev/null)
-		if [ -n "$nqs_build" ] && [ "$(cat "$HOME/.cache/rv-ksycoca-nqs" 2> /dev/null)" != "$nqs_build" ]; then
-			rm -f "$HOME/.cache/rv-ksycoca-menu"
+		# (`debian` has its checksum taken with the mounts.)
+		first_line /run/rv-nqs-build
+		nqs_build=$line
+		[ -n "$nqs_build" ] || nqs_build=$(cksum < /opt/nq-shared/share/nqs/info.txt 2> /dev/null)
+		first_line "$HOME/.cache/rv-ksycoca-nqs"
+		if [ -n "$nqs_build" ] && [ "$line" != "$nqs_build" ]; then
+			gone "$HOME/.cache/rv-ksycoca-menu"
 		fi
 	elif [ -s "$HOME/.cache/rv-ksycoca-nqs" ]; then
 		# A cache made with the native programs' entries (they shadow the emulated ones' IDs and start nqs-run), and now the page
@@ -200,8 +248,9 @@ kde_environment() {
 	if [ -f /run/wlserver/xdg/config/mimeapps.list ] && [ "${RV_DESKTOP_DEFAULTS:-1}" != 0 ]; then
 		xdg_stamp=xdg-hostlinks1
 	fi
-	if [ "$(cat "$HOME/.cache/rv-ksycoca-xdg" 2> /dev/null)" != "$xdg_stamp" ]; then
-		rm -f "$HOME/.cache/rv-ksycoca-menu"
+	first_line "$HOME/.cache/rv-ksycoca-xdg"
+	if [ "$line" != "$xdg_stamp" ]; then
+		gone "$HOME/.cache/rv-ksycoca-menu"
 	fi
 	# A default profile of the user's own (konsolerc names one) that says nothing about it: off too.
 	# (read by the shell itself: kreadconfig6 is a Qt program, 0.13 s of start-up at every boot for one key)
@@ -227,17 +276,46 @@ kde_environment() {
 	if [ -z "$XDG_MENU_PREFIX" ] && [ -f /etc/xdg/menus/plasma-applications.menu ]; then
 		export XDG_MENU_PREFIX=plasma-
 	fi
-	# A cache built before, without the menu, is not seen as out of date (the directories it was made from
-	# have not changed): made again once, the first time with the menu.
-	if [ -n "$XDG_MENU_PREFIX" ] && [ "$(cat "$HOME/.cache/rv-ksycoca-menu" 2> /dev/null)" != "$XDG_MENU_PREFIX" ] &&
-		command -v kbuildsycoca6 > /dev/null; then
-		mkdir -p "$HOME/.cache"
-		kbuildsycoca6 --noincremental > /dev/null 2>&1 && echo "$XDG_MENU_PREFIX" > "$HOME/.cache/rv-ksycoca-menu" &&
-			echo "$xdg_stamp" > "$HOME/.cache/rv-ksycoca-xdg" &&
-			{ if [ -n "$nqs_build" ]; then echo "$nqs_build" > "$HOME/.cache/rv-ksycoca-nqs"; else rm -f "$HOME/.cache/rv-ksycoca-nqs"; fi; }
-	fi
+}
+# A cache built before, without the menu, is not seen as out of date (the directories it was made from
+# have not changed): made again once, the first time with the menu.
+kde_menu_old() {
+	first_line "$HOME/.cache/rv-ksycoca-menu"
+	[ -n "$XDG_MENU_PREFIX" ] && [ "$line" != "$XDG_MENU_PREFIX" ] && command -v kbuildsycoca6 > /dev/null
+}
+# The boot image can bring the cache that a first visit makes: menu-cache, from docker/boot (tools/menu-cache.py takes it from such a
+# visit). It is some 2 s of work before the panel, with the same result for everyone. menu-cache.from says what it was made from: one
+# number for all the files KService reads for it (their names, sizes and times), the environment that names them, and the cache's own
+# name. Where that is what is here now the cache is taken as it is; where it is not (another disk, programs installed), it is made here.
+kde_menu_ready() {
+	ready=/run/wlserver/menu-cache
+	[ -n "$RVDO" ] || return 1
+	$RVDO "tree_sum /run/rv-menu-from /usr/share/applications /usr/local/share/applications /opt/nq/share/applications \
+/opt/nq-shared/share/applications /run/wlserver/xdg /etc/xdg/menus /etc/xdg/mimeapps.list /usr/share/desktop-directories \
+/usr/share/mime/mime.cache /usr/share/mime/packages $HOME/.local/share/applications $HOME/.local/share/desktop-directories \
+$HOME/.local/share/mime $HOME/.config/mimeapps.list $HOME/.config/menus \
+/etc/xdg/kde-mimeapps.list /usr/share/kservices6 $HOME/.config/kde-mimeapps.list $HOME/.local/share/kservices6" || return 1
+	first_line /run/rv-menu-from
+	files=$line
+	with="$LANG $XDG_MENU_PREFIX $XDG_DATA_DIRS $XDG_CONFIG_DIRS $nqs_build"
+	echo "$with" >> /run/rv-menu-from   # (what tools/menu-cache.py takes as the new menu-cache.from)
+	[ -r $ready.from ] || return 1
+	{ read -r made_files; IFS= read -r made_with; read -r name; } < $ready.from
+	[ "$files" = "$made_files" ] && [ "$with" = "$made_with" ] && [ -n "$name" ] || return 1
+	$RVDO "cp $ready $HOME/.cache/$name
+chmod 644 $HOME/.cache/$name"
+}
+kde_menu() {
+	[ -d "$HOME/.cache" ] || mkdir -p "$HOME/.cache"
+	{ kde_menu_ready || kbuildsycoca6 --noincremental > /dev/null 2>&1; } && echo "$XDG_MENU_PREFIX" > "$HOME/.cache/rv-ksycoca-menu" &&
+		echo "$xdg_stamp" > "$HOME/.cache/rv-ksycoca-xdg" &&
+		{ if [ -n "$nqs_build" ]; then echo "$nqs_build" > "$HOME/.cache/rv-ksycoca-nqs"; else rm -f "$HOME/.cache/rv-ksycoca-nqs"; fi; }
+	# (To the disk now, not when the system gets to it, half a minute later: a tab closed before that lost these files, and the next
+	# visit made the cache again, 1.7 s before the panel.)
+	sync "$HOME"/.cache/ksycoca6_* "$HOME"/.cache/rv-ksycoca-* > /dev/null 2>&1 &
+}
+kde_system_bus() {
 	# The system bus, which parts of the desktop ask about power, networks and the like.
-	mkdir -p /run/dbus
 	# NetworkManager's stand-in (nativeqt/shared/extra/nqnetworkmanager, on the nqs disk): the one Wi-Fi network "rvRelay" is the page's network relay,
 	# for plasma-nm's applet. The bus must let it own the name, before the bus starts (and a bus already running is told to read its configuration again).
 	nq_nm=/opt/nq-shared/usr/lib/libexec/nq-networkmanager
@@ -258,6 +336,7 @@ kde_environment() {
 POLICY
 		[ -e /run/dbus/pid ] && dbus-send --system --type=method_call --dest=org.freedesktop.DBus / org.freedesktop.DBus.ReloadConfig > /dev/null 2>&1
 	fi
+	[ -d /run/dbus ] || mkdir -p /run/dbus   # (`debian` makes it with its mounts)
 	[ -e /run/dbus/pid ] || dbus-daemon --system --fork 2> /dev/null
 	if [ -x $nq_nm ] && [ "${NQ_NETWORKMANAGER:-1}" != 0 ] && ! kill -0 "$(cat /run/nq-networkmanager.pid 2> /dev/null)" 2> /dev/null; then
 		$nq_nm > /tmp/nq-networkmanager.log 2>&1 &
@@ -269,6 +348,7 @@ if [ "$1" = wayland ] || [ "$1" = wayland-x ] || [ "$1" = x11 ]; then
 	mode=$1
 	shift
 	shell=page
+	native=
 	if [ "$mode" = wayland ] && [ "$1" = plasma-native ]; then
 		shift
 		shell=plasma
@@ -297,11 +377,13 @@ if [ "$1" = wayland ] || [ "$1" = wayland-x ] || [ "$1" = x11 ]; then
 			# fontconfig for the native programs (nqs-run takes FONTCONFIG_FILE if it is set): the nqs disk's conf with Debian's caches added, so the
 			# first native program of a boot finds the font list made at image build and does not open every font file (4 Noto CJK files alone are 92 MiB).
 			if [ -z "$FONTCONFIG_FILE" ] && [ -f /opt/nq-shared/etc/fonts/fonts.conf ]; then
-				sed 's|<cachedir>/tmp/fontconfig</cachedir>|<cachedir>/var/cache/fontconfig</cachedir>&|' /opt/nq-shared/etc/fonts/fonts.conf > /tmp/rv-nqs-fonts.conf &&
+				echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig><cachedir>/var/cache/fontconfig</cachedir><include>/opt/nq-shared/etc/fonts/fonts.conf</include></fontconfig>' > /tmp/rv-nqs-fonts.conf &&
 					export FONTCONFIG_FILE=/tmp/rv-nqs-fonts.conf
 			fi
 			# (and the QML packages it brings that Debian's disk has not: plasma-native-get, /run/nq/share)
-			nq_share=$(dirname "$NQ_PLASMASHELL")/share
+			native=1
+			nq_share=${NQ_PLASMASHELL%/*}/share
 			[ -d "$nq_share" ] && export XDG_DATA_DIRS=$nq_share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
 			# (its messages, the QML errors of widgets above all, to /root/plasmashell.log: they went to the console, where they scroll away)
 			set -- sh -c '[ -w /root ] && exec "$@" 2> /root/plasmashell.log; exec "$@"' plasmashell env -u GALLIUM_DRIVER -u VTEST_SOCKET_NAME -u RV_VIRTGPU QT_QUICK_BACKEND=software \
@@ -319,6 +401,14 @@ if [ "$1" = wayland ] || [ "$1" = wayland-x ] || [ "$1" = x11 ]; then
 	# OpenGL, and GTK is left to choose its backend by itself.
 	unset GDK_BACKEND
 	kde_environment
+	# These two run beside the rest; `beside` waits for them, just before the program starts.
+	jobs=
+	kde_menu_old && { kde_menu & jobs="$jobs $!"; }
+	kde_system_bus & jobs="$jobs $!"
+	beside() {
+		[ -z "$jobs" ] || wait $jobs
+		jobs=
+	}
 	export XDG_SESSION_TYPE=wayland
 	export WAYLAND_DISPLAY=wayland-0
 	export QT_QPA_PLATFORM=wayland
@@ -381,11 +471,10 @@ if [ "$1" = wayland ] || [ "$1" = wayland-x ] || [ "$1" = x11 ]; then
 		export PATH="$PATH:/run/rvgpu/bin"
 		wait=${RVGPU_WAIT:-40}
 		[ "$RVGPU" = 1 ] && wait=${RVGPU_WAIT:-100}
-		i=0
-		while [ ! -f "$XDG_RUNTIME_DIR/rvgpu-0.ready" ] && [ ! -f "$XDG_RUNTIME_DIR/rvgpu-0.none" ] && [ $i -lt $wait ]; do
-			i=$((i + 1))
-			sleep 0.1
-		done
+		# (The native plasmashell draws in software and is started without what the answer brings, below: it does not wait for it.)
+		[ -n "$native" ] && [ "$RVGPU" != 1 ] && [ "$RVGPU_DRM" != 1 ] && wait=0
+		[ -f "$XDG_RUNTIME_DIR/rvgpu-0.ready" ] || [ -f "$XDG_RUNTIME_DIR/rvgpu-0.none" ] || [ $wait -le 0 ] ||
+			wait_for $(((wait + 9) / 10)) 0 "$XDG_RUNTIME_DIR/rvgpu-0.ready:$XDG_RUNTIME_DIR/rvgpu-0.none"
 		if [ -f "$XDG_RUNTIME_DIR/rvgpu-0.ready" ] && [ "$RVGPU_DRM" = 1 ]; then
 			export RV_VIRTGPU="$XDG_RUNTIME_DIR/rvgpu-0"
 			unset QT_QUICK_BACKEND LIBGL_ALWAYS_SOFTWARE GALLIUM_DRIVER VTEST_SOCKET_NAME
@@ -499,6 +588,7 @@ if [ "$1" = wayland ] || [ "$1" = wayland-x ] || [ "$1" = x11 ]; then
 		return $status
 	}
 	run() {
+		beside
 		vulkan_use
 		# Blender (4.3 core, GL 4.3) draws on the GPU only where the executor is the WebGPU one (the ready file says
 		# "venus": vfront on zink on wgvk gives GL 4.3 and 16 SSBOs); with vrend (GL 2.1/ES 3.0) it stays on
@@ -561,22 +651,45 @@ if [ "$1" = wayland ] || [ "$1" = wayland-x ] || [ "$1" = x11 ]; then
 	fi
 	# $XDG_RUNTIME_DIR is in memory (tools/debian-enter mounts /tmp so): a
 	# client's pixels are files there, mapped by both sides.
-	rm -f "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/wlserver.done"
+	gone "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR/wlserver.done"
 	# One session bus for the session, where a systemd user session has it ($XDG_RUNTIME_DIR/bus): the programs
 	# hear each other, and KDE's programs follow what System Settings changes (KConfigWatcher and KGlobalSettings
 	# tell them over this bus; on buses of their own they would not hear it). The server and the programs it
 	# starts from the panel have it too.
+	own_bus=
 	if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-daemon > /dev/null; then
 		[ -f "$XDG_RUNTIME_DIR/bus.pid" ] && kill "$(cat "$XDG_RUNTIME_DIR/bus.pid")" 2> /dev/null
-		rm -f "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus.pid"
-		if dbus-daemon --session --fork --address="unix:path=$XDG_RUNTIME_DIR/bus" --print-pid=3 \
+		gone "$XDG_RUNTIME_DIR/bus" "$XDG_RUNTIME_DIR/bus.pid"
+		# (__EGL_...: see below)
+		if __EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent dbus-daemon --session --fork --address="unix:path=$XDG_RUNTIME_DIR/bus" --print-pid=3 \
 			3> "$XDG_RUNTIME_DIR/bus.pid" 2> /dev/null; then
 			export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+			own_bus=1
 		fi
 	fi
 	# kded6 (started by the bus for plasmashell) initialises EGL at its start for no window: libEGL -> Mesa's libgallium (25 MiB) -> libLLVM (104 MiB) -> libz3
 	# (21 MiB), 150 MiB read through rv's whole-file mapping. Programs the bus starts are given no EGL vendor; the programs the desktop starts itself are not.
-	[ -n "$DBUS_SESSION_BUS_ADDRESS" ] && dbus-update-activation-environment __EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent 2> /dev/null
+	# (They get the bus's own environment, so that is where it is said, above; to a bus that was here before us it is told.)
+	[ -n "$DBUS_SESSION_BUS_ADDRESS" ] && [ -z "$own_bus" ] && dbus-update-activation-environment __EGL_VENDOR_LIBRARY_FILENAMES=/nonexistent 2> /dev/null
+	# KDE's activity manager, which plasmashell waits for (see the end of the window server's start). The nqs disk has it as a native program
+	# (nativeqt/shared/extra/kactivitymanagerd), with a D-Bus service file that the bus finds before Debian's: $XDG_DATA_DIRS. It needs nothing but the
+	# bus, so it is asked for now. If it does not start, the bus is told to take Debian's (a service file in $XDG_RUNTIME_DIR comes before all others),
+	# and that one is asked for. (One that dies later is started again by the bus, and gives way to Debian's by itself after three such starts.)
+	debian_activities=/usr/share/dbus-1/services/org.kde.ActivityManager.service
+	native_activities=
+	if [ "$shell" = plasma ] && [ -n "$own_bus" ] && [ -e /opt/nq-shared/share/dbus-1/services/org.kde.ActivityManager.service ]; then
+		native_activities=1
+		(
+			ask="dbus-send --session --print-reply --reply-timeout=60000 --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus"
+			$ask.StartServiceByName string:org.kde.ActivityManager uint32:0 > /dev/null 2> "$XDG_RUNTIME_DIR/kactivitymanagerd.log" && exit
+			echo "desktop: the native kactivitymanagerd did not start: Debian's instead" >> /root/desktop-status.log
+			cat "$XDG_RUNTIME_DIR/kactivitymanagerd.log" >> /root/desktop-status.log
+			mkdir -p "$XDG_RUNTIME_DIR/dbus-1/services"
+			cp "$debian_activities" "$XDG_RUNTIME_DIR/dbus-1/services/"
+			$ask.ReloadConfig > /dev/null 2>&1
+			$ask.StartServiceByName string:org.kde.ActivityManager uint32:0 > /dev/null 2>&1
+		) &
+	fi
 	rvgpu_start
 	# With the GPU server, the window server takes buffers that are GPU resources (zwp_linux_dmabuf_v1).
 	[ "$RVGPU" != 0 ] && export WLSERVER_DMABUF=1
@@ -590,40 +703,41 @@ if [ "$1" = wayland ] || [ "$1" = wayland-x ] || [ "$1" = x11 ]; then
 	echo "$shell" > "$XDG_RUNTIME_DIR/wlserver.shell"
 	# The window server, started here and again by the supervisor below if it dies soon after a start.
 	start_server() {
-		rm -f "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+		gone "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
 		if [ "$shell" = plasma ]; then
 			WLSERVER_SHELL=plasma HOSTNODE_HOME=/run/wlserver /run/hostnode/hostnode > /root/wlserver.log 2>&1 &
 		else
 			HOSTNODE_HOME=/run/wlserver /run/hostnode/hostnode > /root/wlserver.log 2>&1 &
 		fi
 		server=$!
-		server_started=$(date +%s)
+		seconds
+		server_started=$seconds
 
 		# Up to ten seconds for the socket to appear.
-		i=0
-		while [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; do
-			if ! kill -0 $server 2> /dev/null; then
-				echo "desktop: the window server did not start (see /root/wlserver.log)" >&2
-				return 1
-			fi
-			i=$((i + 1))
-			if [ $i -gt 100 ]; then
-				echo "desktop: no $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY after ten seconds" >&2
-				return 1
-			fi
-			sleep 0.1
-		done
+		wait_for 10 $server "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+		case $? in
+		0) ;;
+		2)
+			echo "desktop: the window server did not start (see /root/wlserver.log)" >&2
+			return 1
+			;;
+		*)
+			echo "desktop: no $XDG_RUNTIME_DIR/$WAYLAND_DISPLAY after ten seconds" >&2
+			return 1
+			;;
+		esac
 	}
 	start_server || exit 1
 	if [ $# -eq 0 ] && [ "$mode" != wayland-x ]; then
 		wait $server
 		exit $?
 	fi
-	# plasmashell asks the bus for org.kde.ActivityManager as it starts and waits for it (StartServiceByName 0.25 s, then its first
-	# calls 0.1-0.5 s each): kactivitymanagerd is started here, as soon as the server listens, so that it is up by then (a second
-	# start by the bus, if the race is lost, ends on its own: KDBusService unique).
-	if [ "$shell" = plasma ] && command -v kactivitymanagerd > /dev/null; then
-		kactivitymanagerd > /root/kactivitymanagerd.log 2>&1 &
+	# plasmashell asks the bus for org.kde.ActivityManager as it starts, and lays out nothing before that answers (about a second after it
+	# is started). So the bus is asked for it here, as soon as the server listens: plasmashell's own request then joins this one.
+	# (Debian's needs the window server; the nqs disk's, a native program, does not, and was asked for above, with the bus.)
+	if [ "$shell" = plasma ] && [ -n "$DBUS_SESSION_BUS_ADDRESS" ] && [ -z "$native_activities" ] && [ -e "$debian_activities" ]; then
+		dbus-send --session --type=method_call --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+			org.freedesktop.DBus.StartServiceByName string:org.kde.ActivityManager uint32:0 &
 	fi
 	rvgpu_use
 	# RV_PANEL_REPLACE=1: replace the session's plasmashell once the session has settled. Off: it was meant for
@@ -652,16 +766,27 @@ if [ "$1" = wayland ] || [ "$1" = wayland-x ] || [ "$1" = x11 ]; then
 	# /root/desktop-status.log (with the end of the logs: the console scrolls away). Past 120 s, or after the three,
 	# it is left alone: that is a person quitting it. RV_PLASMA_SUPERVISE=0 turns this off.
 	if [ "$shell" = plasma ] && [ "$mode" = wayland ] && [ "${RV_PLASMA_SUPERVISE:-1}" != 0 ] && [ -n "$DBUS_SESSION_BUS_ADDRESS" ] && { [ "$1" = sh ] || [ "$1" = env ]; }; then
+		# The native one: the words of "$@" without the programs in front (sh and env, a process of the emulator's each): their work is done here.
+		native_shell() {
+			while [ "$1" != "$NQ_PLASMASHELL" ]; do shift; done
+			unset GALLIUM_DRIVER VTEST_SOCKET_NAME RV_VIRTGPU
+			export QT_QUICK_BACKEND=software QT_QUICK_CONTROLS_STYLE=org.kde.desktop QT_QPA_FONTDIR=/usr/share/fonts/truetype/dejavu
+			[ -w /root ] && exec "$@" 2> /root/plasmashell.log
+			exec "$@"
+		}
+		beside
 		tries=0
 		while :; do
 			echo "desktop: plasmashell start $tries" >> /root/desktop-status.log
-			"$@" &
+			if [ -n "$native" ]; then native_shell "$@" & else "$@" & fi
 			spid=$!
-			t0=$(date +%s)
+			seconds
+			t0=$seconds
 			while kill -0 $spid 2> /dev/null; do sleep 2; done
 			wait $spid
 			status=$?
-			age=$(($(date +%s) - t0))
+			seconds
+			age=$((seconds - t0))
 			echo "desktop: plasmashell gone after ${age}s status $status (window server: $(kill -0 $server 2> /dev/null && echo up || echo gone))" |
 				tee -a /root/desktop-status.log >&2
 			[ -s /root/plasmashell.log ] && tail -n 5 /root/plasmashell.log >> /root/desktop-status.log
@@ -674,7 +799,7 @@ if [ "$1" = wayland ] || [ "$1" = wayland-x ] || [ "$1" = x11 ]; then
 				break
 			fi
 			if ! kill -0 $server 2> /dev/null; then
-				echo "desktop: the window server ended after $(($(date +%s) - server_started)) s: starting it again" >> /root/desktop-status.log
+				echo "desktop: the window server ended after $((seconds - server_started)) s: starting it again" >> /root/desktop-status.log
 				cp /root/wlserver.log "/root/wlserver.$tries.log" 2> /dev/null
 				start_server || break
 				rvgpu_use
@@ -695,6 +820,8 @@ if [ "$1" = wayland ] || [ "$1" = wayland-x ] || [ "$1" = x11 ]; then
 elif [ "$1" = plasma ]; then
 	shift
 	kde_environment
+	kde_menu_old && kde_menu
+	kde_system_bus
 	# There is no systemd here to start the session's parts: Plasma does it
 	# itself. And no picture while it starts (it draws with OpenGL): KSplash
 	# is off for this session only, by a ksplashrc of the system's that locks
@@ -724,6 +851,8 @@ END
 elif [ "$1" = kde ]; then
 	shift
 	kde_environment
+	kde_menu_old && kde_menu
+	kde_system_bus
 	# twm as it comes asks where every new window should go, with a click:
 	# here it decides by itself.
 	{

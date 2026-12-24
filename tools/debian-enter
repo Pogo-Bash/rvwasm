@@ -5,8 +5,39 @@
 #
 # This script and chroot are native Wasm programs; everything from /usr/bin/env
 # on is riscv64, started through binfmt_misc and run by /bin/rv.
+#
+# /init reads this file into its own shell with RV_MOUNTS=1 (tools/initramfs-init): then it only makes the mounts and sets $ENTER, the
+# command that enters the system. The mounts are collected with `q` and made by one process, `go` (tools/x/rv-do.c; both are
+# explained in /init, which has them defined already); without rv-do each is a process of its own, as they stand here.
 
 D=/debian
+if [ -z "${RV_MOUNTS-}" ]; then
+	RVDO=/usr/lib/wlserver/rv-do
+	[ -x $RVDO ] || RVDO=
+	batch=
+	q() {
+		if [ -n "$RVDO" ]; then
+			batch="$batch$*
+"
+		else
+			"$@"
+		fi
+	}
+	go() {
+		[ -z "$batch" ] || $RVDO "$batch"
+		batch=
+	}
+	quiet() { "$@" 2> /dev/null; }
+	cksum_to() { cksum < "$2" > "$1"; }
+	same_sha256() {   # FILE SUMFILE COMMAND...: COMMAND, if FILE is the one SUMFILE names
+		sha256sum "$1" > /tmp/np-sum.$$ 2> /dev/null
+		read -r have rest < /tmp/np-sum.$$
+		read -r want < "$2"
+		rm -f /tmp/np-sum.$$
+		shift 2
+		[ "$have" != "$want" ] || "$@"
+	}
+fi
 if [ ! -x $D/usr/bin/bash ]; then
 	echo "debian: no Debian system here (load the page with ?disk=debian-x or ?image=debian)" >&2
 	exit 1
@@ -20,46 +51,51 @@ fi
 
 # The first time: what a chroot does not bring along.
 if [ ! -e $D/proc/self ]; then
-	mount -t proc none $D/proc
-	mount -t sysfs none $D/sys
+	q mount -t proc none $D/proc
+	q mount -t sysfs none $D/sys
 	# In memory, also when the system is on a disk: what is here does not
 	# outlive the machine.
 	# /dev: the machine's own (its nodes come with the boot image: tools/initramfs-init, cpio-devnodes), bound here; the
 	# pseudo-terminals' mount is bound with it
-	mount -o bind /dev $D/dev
-	mount -t devpts none $D/dev/pts 2> /dev/null
-	mount -t tmpfs none $D/run
-	mount -t tmpfs -o mode=1777 none $D/tmp
-	cp /etc/resolv.conf $D/etc/resolv.conf 2> /dev/null
+	q mount -o bind /dev $D/dev
+	q quiet mount -t devpts none $D/dev/pts
+	q mount -t tmpfs none $D/run
+	q mount -t tmpfs -o mode=1777 none $D/tmp
+	q quiet cp /etc/resolv.conf $D/etc/resolv.conf
 	# hostnode (hostnode/ in the source tree), which is on the machine's first file system, where Debian
 	# finds it: /run/hostnode/hostnode runs a Node.js program on the browser's JavaScript engine.
 	if [ -d /usr/lib/hostnode ]; then
-		mkdir -p $D/run/hostnode
-		mount -o bind /usr/lib/hostnode $D/run/hostnode
+		q mkdir -p $D/run/hostnode
+		q mount -o bind /usr/lib/hostnode $D/run/hostnode
 	fi
 	# The window server (wlserver/ in the source tree): a program of the same kind, started by `desktop
 	# wayland` (tools/x/desktop) as HOSTNODE_HOME=/run/wlserver hostnode.
 	if [ -d /usr/lib/wlserver ]; then
-		mkdir -p $D/run/wlserver
-		mount -o bind /usr/lib/wlserver $D/run/wlserver
+		q mkdir -p $D/run/wlserver
+		q mount -o bind /usr/lib/wlserver $D/run/wlserver
 		# The desktop script that came with it is newer than the disk's (made when the disk was): it wins.
 		if [ -f /usr/lib/wlserver/desktop ] && [ -f $D/usr/local/bin/desktop ]; then
-			mount -o bind /usr/lib/wlserver/desktop $D/usr/local/bin/desktop
+			q mount -o bind /usr/lib/wlserver/desktop $D/usr/local/bin/desktop
 		fi
 	fi
 	# The GPU server (gpu/server/ in the source tree): the same kind again, started by `desktop wayland`
 	# when RVGPU=1 as HOSTNODE_HOME=/run/rvgpu hostnode (gpu/PROTOCOL.md).
 	if [ -d /usr/lib/rvgpu ]; then
-		mkdir -p $D/run/rvgpu
-		mount -o bind /usr/lib/rvgpu $D/run/rvgpu
+		q mkdir -p $D/run/rvgpu
+		q mount -o bind /usr/lib/rvgpu $D/run/rvgpu
 	fi
 	# hostopen (hostopen/ in the source tree): web addresses to the browser the machine runs in. Its bin/ is
 	# first in the PATH below: xdg-open, kde-open, x-www-browser and www-browser there send http and https
 	# addresses to the host and hand everything else to Debian's programs of the same name.
 	if [ -d /usr/lib/hostopen ]; then
-		mkdir -p $D/run/hostopen
-		mount -o bind /usr/lib/hostopen $D/run/hostopen
+		q mkdir -p $D/run/hostopen
+		q mount -o bind /usr/lib/hostopen $D/run/hostopen
 	fi
+	# What the desktop script would start a process each for (it makes them itself if they are not there): the session's and the
+	# system bus's directories, and the checksum by which it knows the nqs disk.
+	q mkdir -p -m 700 $D/tmp/runtime-root
+	q mkdir -p $D/run/dbus
+	[ ! -f /opt/nq-shared/share/nqs/info.txt ] || q cksum_to $D/run/rv-nqs-build /opt/nq-shared/share/nqs/info.txt
 fi
 
 # The native perl (branch nativeperl, docs/native-perl.md): a static wasm perl 5.40.1 with the XS modules debconf and dpkg need built
@@ -89,19 +125,15 @@ case $NATIVE_PERL in
 1|force)
 	if [ -n "$NP" ] && [ -x $D/usr/bin/perl ]; then
 		if [ ! -e $D/run/native/perl/bin/perl ]; then
-			mkdir -p $D/run/native/perl
-			mount -o bind $NP $D/run/native/perl
-			touch $D/run/native/perl-rv
-			mount -o bind $D/usr/bin/perl $D/run/native/perl-rv
-			mount -o bind $NP/bin/perl $D/usr/bin/perl
+			q mkdir -p $D/run/native/perl
+			q mount -o bind $NP $D/run/native/perl
+			q touch $D/run/native/perl-rv
+			q mount -o bind $D/usr/bin/perl $D/run/native/perl-rv
+			q mount -o bind $NP/bin/perl $D/usr/bin/perl
 			for o in dpkg-preconfigure; do
 				f=$D/usr/sbin/$o
 				if [ -f $NP/overrides/$o ] && [ -f $f ] && [ -f $NP/overrides/$o.sha256 ]; then
-					sha256sum $f > /tmp/np-sum.$$ 2> /dev/null
-					read -r have rest < /tmp/np-sum.$$
-					read -r want < $NP/overrides/$o.sha256
-					rm -f /tmp/np-sum.$$
-					[ "$have" = "$want" ] && mount -o bind $NP/overrides/$o $f
+					q same_sha256 $f $NP/overrides/$o.sha256 mount -o bind $NP/overrides/$o $f
 				fi
 			done
 		fi
@@ -109,7 +141,6 @@ case $NATIVE_PERL in
 	fi ;;
 esac
 
-set -- "$@"
 # The time zone of the person at the page (tz=ZONE on the kernel's command line), if Debian knows it.
 ZONE=
 for arg in $cmdline; do
@@ -125,7 +156,12 @@ MOZILLA="MOZ_DISABLE_CONTENT_SANDBOX=1 MOZ_DISABLE_RDD_SANDBOX=1 MOZ_DISABLE_SOC
 # (sensible-browser, Python's webbrowser, git), the PATH for those that run xdg-open and the like.
 HOSTOPEN="BROWSER=/run/hostopen/bin/rv-host-open"
 ENV="$PERLENV $MOZILLA $ZONE $HOSTOPEN HOME=/root SHELL=/bin/bash USER=root LOGNAME=root TERM=${TERM:-xterm} LANG=C.UTF-8 PATH=/run/hostopen/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games"
-if [ $# -eq 0 ]; then
-	exec chroot $D /usr/bin/env -i $ENV /bin/bash -l
+# (rv-do does what chroot and env -i do in one exec, and without Debian's riscv64 env)
+if [ -n "$RVDO" ]; then ENTER="$RVDO enter $D $ENV --"; else ENTER="chroot $D /usr/bin/env -i $ENV"; fi
+if [ -z "${RV_MOUNTS-}" ]; then
+	go
+	if [ $# -eq 0 ]; then
+		exec $ENTER /bin/bash -l
+	fi
+	exec $ENTER /bin/bash -c "$*"
 fi
-exec chroot $D /usr/bin/env -i $ENV /bin/bash -c "$*"

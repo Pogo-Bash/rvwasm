@@ -1,0 +1,725 @@
+--- a/CMakeLists.txt	2025-07-08 06:43:27
++++ b/CMakeLists.txt	2026-12-24 08:19:55
+@@ -52,13 +52,11 @@
+ set (CMAKE_CXX_STANDARD_REQUIRED ON)
+ 
+ # Qt
+-find_package (Qt6 ${QT_MIN_VERSION} CONFIG REQUIRED COMPONENTS Core DBus Widgets)
++find_package (Qt6 ${QT_MIN_VERSION} CONFIG REQUIRED COMPONENTS Core DBus)
+ 
+ # KDE Frameworks
+ find_package (KF6DBusAddons ${KF6_MIN_VERSION} CONFIG REQUIRED)
+ find_package (KF6I18n ${KF6_MIN_VERSION} CONFIG REQUIRED)
+-find_package (KF6Crash ${KF6_MIN_VERSION} CONFIG REQUIRED)
+-find_package (KF6KIO ${KF6_MIN_VERSION} CONFIG REQUIRED)
+ 
+ # Adding local CMake modules
+ set (
+--- a/src/service/Application.cpp	2025-07-08 06:43:27
++++ b/src/service/Application.cpp	2026-12-24 08:28:03
+@@ -17,9 +17,7 @@
+ 
+ // KDE
+ #include <KAboutData>
+-#include <KCrash>
+ #include <KPluginMetaData>
+-#include <kdbusservice.h>
+ #include <ksharedconfig.h>
+ 
+ // utils
+@@ -31,6 +29,16 @@
+ #include <signal.h>
+ #include <stdlib.h>
+ 
++// nqs
++#include <QFile>
++#include <QTimer>
++#include <unistd.h>
++
++// nqs: SQLite and its Qt driver are in the program (qtsql/)
++#include <QtPlugin>
++Q_IMPORT_PLUGIN(QSQLiteDriverPlugin)
++extern "C" void nqs_sqlite_shared_memory(void);
++
+ // Local
+ #include "Activities.h"
+ #include "Config.h"
+@@ -102,7 +110,7 @@
+ Application *Application::Private::s_instance = nullptr;
+ 
+ Application::Application(int &argc, char **argv)
+-    : QApplication(argc, argv)
++    : QCoreApplication(argc, argv)
+ {
+ }
+ 
+@@ -234,7 +242,7 @@
+ 
+ void Application::quit()
+ {
+-    QApplication::quit();
++    QCoreApplication::quit();
+ }
+ 
+ #include "Version.h"
+@@ -243,19 +251,54 @@
+     return KACTIVITIES_VERSION_STRING;
+ }
+ 
++// nqs: the bus starts this program again when it has died. If it keeps dying soon after its start, Debian's (the same program for the emulator)
++// takes its place at the fourth start: the file counts the starts, and goes when one has lasted.
++static QByteArray startsFile()
++{
++    return qgetenv("XDG_RUNTIME_DIR") + "/kactivitymanagerd.starts";
++}
++
++static void giveWay()
++{
++    const char *debian = "/usr/lib/riscv64-linux-gnu/libexec/kactivitymanagerd";
++    QFile file(QString::fromLocal8Bit(startsFile()));
++
++    if (qEnvironmentVariableIsEmpty("XDG_RUNTIME_DIR") || !file.open(QIODevice::Append | QIODevice::Unbuffered)) {
++        return;
++    }
++    file.write("1");
++    if (file.size() > 3 && access(debian, X_OK) == 0) {
++        file.close();
++        execl(debian, debian, (char *)nullptr);
++    }
++}
++
+ int main(int argc, char **argv)
+ {
++    giveWay();
++    // nqs: the bus starts this program by itself, without the script (nqs-run) that says where ICU's data is
++    qputenv("ICU_DATA", qEnvironmentVariableIsSet("ICU_DATA") ? qgetenv("ICU_DATA") : QByteArrayLiteral("/opt/nq-shared/usr/share/icu/76.1"));
++    nqs_sqlite_shared_memory();
++
+     // Disable session management for this process
+     qunsetenv("SESSION_MANAGER");
+ 
+-    QGuiApplication::setDesktopSettingsAware(false);
+-
+     Application application(argc, argv);
+ 
+     KAboutData about(QStringLiteral("ActivityManager"), QString(), KACTIVITYMANAGERD_VERSION_STRING);
+     KAboutData::setApplicationData(about);
+ 
+-    KCrash::initialize();
++    // nqs: the session's end. (The connection to the window system did that for a QApplication.)
++    QDBusConnection::sessionBus().connect(QString(),
++                                          QStringLiteral("/org/freedesktop/DBus/Local"),
++                                          QStringLiteral("org.freedesktop.DBus.Local"),
++                                          QStringLiteral("Disconnected"),
++                                          &application,
++                                          SLOT(quit()));
++
++    QTimer::singleShot(std::chrono::seconds(20), &application, [] {
++        QFile::remove(QString::fromLocal8Bit(startsFile()));
++    });
+ 
+     application.init();
+ 
+--- a/src/service/Application.h	2025-07-08 06:43:27
++++ b/src/service/Application.h	2026-12-24 08:19:55
+@@ -7,7 +7,7 @@
+ #pragma once
+ 
+ // Qt
+-#include <QApplication>
++#include <QCoreApplication>
+ 
+ // Utils
+ #include <utils/d_ptr.h>
+@@ -18,10 +18,10 @@
+ 
+ /**
+  * Main application object
+- * This can *not* be a QGuiApplication because
+- * we need KWindowSystem widgets.
++ * (nqs: a QCoreApplication: KWindowSystem was only for X11, and without a
++ * window system to connect to, the daemon can start as soon as the bus is there)
+  */
+-class Application : public QApplication
++class Application : public QCoreApplication
+ {
+     Q_OBJECT
+     Q_CLASSINFO("D-Bus Interface", "org.kde.ActivityManager.Application")
+--- a/src/service/CMakeLists.txt	2025-07-08 06:43:27
++++ b/src/service/CMakeLists.txt	2026-12-24 08:19:55
+@@ -6,27 +6,24 @@
+ find_package (ECM 0.0.8 REQUIRED NO_MODULE)
+ set (CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${ECM_MODULE_PATH})
+ 
+-find_package (Qt6 REQUIRED NO_MODULE COMPONENTS Sql Gui Widgets)
+-
+ find_package (KF6Config ${KF6_MIN_VERSION} CONFIG REQUIRED)
+ find_package (KF6CoreAddons ${KF6_MIN_VERSION} CONFIG REQUIRED)
+ find_package (KF6I18n ${KF6_MIN_VERSION} CONFIG REQUIRED)
+-find_package (KF6WindowSystem ${KF6_MIN_VERSION} CONFIG REQUIRED)
+-find_package (KF6GlobalAccel ${KF6_MIN_VERSION} CONFIG REQUIRED)
+-find_package (KF6XmlGui ${KF6_MIN_VERSION} CONFIG REQUIRED)
+-find_package (KF6KIO ${KF6_MIN_VERSION} CONFIG REQUIRED)
+-find_package (KF6Crash ${KF6_MIN_VERSION} CONFIG REQUIRED)
++find_package (KF6Service ${KF6_MIN_VERSION} CONFIG REQUIRED)
+ 
+ 
+ # Standard stuff
+ 
+-add_library(kactivitymanagerd_plugin SHARED Plugin.cpp Module.cpp Event.cpp)
++# (nqs: everything of the daemon is in the program: a library or plugin of its own would be one more module for every thread to instantiate)
++add_library(kactivitymanagerd_plugin STATIC Plugin.cpp Module.cpp Event.cpp)
+ generate_export_header(kactivitymanagerd_plugin)
+ target_link_libraries(kactivitymanagerd_plugin
+     PUBLIC Qt::Core Qt::DBus KF6::CoreAddons KF6::ConfigCore
+     PRIVATE debug_STATIC
+ )
+ 
++# (nqs: QtSql is not among the shared Qt libraries; the few files of it that the daemon needs, and SQLite, are linked into it)
++add_subdirectory (qtsql)
+ add_subdirectory (plugins)
+ 
+ set (kactivitymanager_SRCS
+@@ -66,17 +63,14 @@
+ target_link_libraries (kactivitymanagerd
+    Qt::Core
+    Qt::DBus
+-   Qt::Gui
+-   Qt::Widgets
+-   KF6::DBusAddons
+    KF6::CoreAddons
+    KF6::ConfigCore
+    KF6::I18n
+-   KF6::WindowSystem
+-   KF6::Crash
+    kactivitymanagerd_plugin
+    debug_STATIC
++   nqs_qtsql
+    )
++kcoreaddons_target_static_plugins (kactivitymanagerd NAMESPACE ${KAMD_PLUGIN_DIR})
+ 
+ ########### install application ###############
+ 
+@@ -85,6 +79,3 @@
+     DESTINATION ${KDE_INSTALL_LIBEXECDIR}
+    )
+ 
+-install (TARGETS
+-   kactivitymanagerd_plugin ${KDE_INSTALL_TARGETS_DEFAULT_ARGS}
+-   )
+--- a/src/service/Resources.cpp
++++ b/src/service/Resources.cpp
+@@ -15,7 +15,6 @@
+ #include <QThread>
+ 
+ // KDE
+-#include <KX11Extras>
+ 
+ // Utils
+ #include <utils/d_ptr_implementation.h>
+@@ -250,8 +249,7 @@
+     new ResourcesAdaptor(this);
+     QDBusConnection::sessionBus().registerObject(KAMD_DBUS_OBJECT_PATH("Resources"), this);
+ 
+-    connect(KX11Extras::self(), &KX11Extras::windowRemoved, d.operator->(), &Resources::Private::windowClosed);
+-    connect(KX11Extras::self(), &KX11Extras::activeWindowChanged, d.operator->(), &Resources::Private::activeWindowChanged);
++    // (nqs: no X11 here, whose window manager told of closed and active windows through KX11Extras)
+ }
+ 
+ Resources::~Resources()
+--- a/src/service/Resources_p.h
++++ b/src/service/Resources_p.h
+@@ -11,10 +11,11 @@
+ 
+ // Qt
+ #include <QString>
+-#include <QWindow> // for WId
+ 
+ // Local
+ #include "resourcesadaptor.h"
++
++typedef quintptr WId; // (nqs: QtGui's)
+ 
+ class Resources::Private : public QThread
+ {
+--- a/src/service/plugins/CMakeLists.txt	2025-07-08 06:43:27
++++ b/src/service/plugins/CMakeLists.txt	2026-12-24 08:19:55
+@@ -1,12 +1,12 @@
+ # vim:set softtabstop=3 shiftwidth=3 tabstop=3 expandtab:
+ 
+ function(kamd_add_plugin plugin_name)
+-   kcoreaddons_add_plugin(${plugin_name} ${ARGN} INSTALL_NAMESPACE ${KAMD_PLUGIN_DIR})
++   kcoreaddons_add_plugin(${plugin_name} STATIC ${ARGN} INSTALL_NAMESPACE ${KAMD_PLUGIN_DIR})
+    target_link_libraries(${plugin_name} kactivitymanagerd_plugin)
+ endfunction()
+ add_subdirectory (sqlite)
+ add_subdirectory (activitytemplates)
+-add_subdirectory (globalshortcuts)
++# (nqs: globalshortcuts is left out: it needs QtGui, QtWidgets and KXmlGui, and it only talks to kglobalacceld, which this desktop does not run)
+ add_subdirectory (recentlyused-eventspy)
+ add_subdirectory (runapplication)
+ add_subdirectory (krunner)
+--- a/src/service/plugins/activitytemplates/CMakeLists.txt	2025-07-08 06:43:27
++++ b/src/service/plugins/activitytemplates/CMakeLists.txt	2026-12-24 08:19:55
+@@ -7,7 +7,4 @@
+ 
+ kamd_add_plugin(org.kde.ActivityManager.ActivityTemplates SOURCES TemplatesPlugin.cpp ${activitytemplates_DBUS_SRCS})
+ 
+-target_link_libraries(org.kde.ActivityManager.ActivityTemplates
+-   KF6::DBusAddons
+-)
+ 
+--- a/src/service/plugins/libreoffice-spy/CMakeLists.txt	2025-07-08 06:43:27
++++ b/src/service/plugins/libreoffice-spy/CMakeLists.txt	2026-12-24 08:19:55
+@@ -9,7 +9,6 @@
+    DESCRIPTION "KActivities LibreOffice Event Spy Resources" EXPORT KACTIVITYMANAGERD)
+ 
+ target_link_libraries(org.kde.ActivityManager.LibreOfficeEventSpy
+-   Qt::Xml
+    KF6::Service
+ )
+ 
+--- a/src/service/plugins/recentlyused-eventspy/CMakeLists.txt	2025-07-08 06:43:27
++++ b/src/service/plugins/recentlyused-eventspy/CMakeLists.txt	2026-12-24 08:19:55
+@@ -9,7 +9,6 @@
+    DESCRIPTION "KActivities RecentlyUsed Event Spy Resources" EXPORT KACTIVITYMANAGERD)
+ 
+ target_link_libraries(org.kde.ActivityManager.RecentlyUsedEventSpy
+-   Qt::Xml
+    KF6::Service
+ )
+ 
+--- a/src/service/plugins/recentlyused-eventspy/RecentlyUsedEventSpy.cpp	2025-07-08 06:43:27
++++ b/src/service/plugins/recentlyused-eventspy/RecentlyUsedEventSpy.cpp	2026-12-24 08:20:55
+@@ -34,6 +34,9 @@
+     connect(m_dirWatcher.get(), &KDirWatch::created, this, &RecentlyUsedEventSpyPlugin::fileUpdated);
+ }
+ 
++namespace
++{
++// (nqs: in a namespace of its own: the daemon, which this plugin is linked into, has another class Application)
+ struct Application {
+     QString name;
+     QDateTime modified;
+@@ -61,6 +64,7 @@
+         }
+     }
+     return current.name;
++}
+ }
+ 
+ void RecentlyUsedEventSpyPlugin::fileUpdated(const QString &filename)
+--- a/src/service/plugins/runapplication/CMakeLists.txt	2025-07-08 06:43:27
++++ b/src/service/plugins/runapplication/CMakeLists.txt	2026-12-24 08:19:55
+@@ -3,7 +3,6 @@
+ kamd_add_plugin(org.kde.ActivityManager.RunApplication SOURCES RunApplicationPlugin.cpp)
+ 
+ target_link_libraries(org.kde.ActivityManager.RunApplication
+-   Qt::Gui
+    KF6::Service
+    debug_STATIC
+ )
+--- a/src/service/plugins/runapplication/RunApplicationPlugin.cpp	2025-07-08 06:43:27
++++ b/src/service/plugins/runapplication/RunApplicationPlugin.cpp	2026-12-24 08:19:55
+@@ -6,7 +6,6 @@
+ 
+ #include "RunApplicationPlugin.h"
+ 
+-#include <QDesktopServices>
+ #include <QDir>
+ #include <QProcess>
+ #include <QStandardPaths>
+@@ -110,7 +109,8 @@
+ 
+         } else {
+             qCDebug(KAMD_LOG_APPLICATION) << "Opening file: " << QUrl::fromLocalFile(filePath);
+-            QDesktopServices::openUrl(QUrl::fromLocalFile(filePath));
++            // (nqs: what QDesktopServices does in the end, without QtGui)
++            QProcess::startDetached(QStringLiteral("xdg-open"), {filePath});
+         }
+     }
+ }
+--- a/src/service/plugins/sqlite/CMakeLists.txt	2025-07-08 06:43:27
++++ b/src/service/plugins/sqlite/CMakeLists.txt	2026-12-24 08:19:55
+@@ -30,9 +30,6 @@
+ kamd_add_plugin(org.kde.ActivityManager.ResourceScoring SOURCES ${sqliteplugin_SRCS})
+ 
+ target_link_libraries(org.kde.ActivityManager.ResourceScoring 
+-   Qt::Sql
+-   KF6::KIOCore
+-   KF6::DBusAddons
+-   KF6::Crash
++   nqs_qtsql
+    debug_STATIC
+ )
+--- a/src/service/plugins/sqlite/ResourceLinking.cpp	2025-07-08 06:43:27
++++ b/src/service/plugins/sqlite/ResourceLinking.cpp	2026-12-24 08:22:21
+@@ -10,12 +10,13 @@
+ 
+ // Qt
+ #include <QDBusConnection>
++#include <QDBusMessage>
+ #include <QFileSystemWatcher>
++#include <QUrl>
+ #include <QSqlQuery>
+ 
+ // KDE
+ #include <kconfig.h>
+-#include <kdirnotify.h>
+ 
+ // Local
+ #include "Database.h"
+@@ -23,6 +24,25 @@
+ #include "StatsPlugin.h"
+ #include "Utils.h"
+ #include "resourcelinkingadaptor.h"
++
++// nqs: KIO's kdirnotify.h: two signals on the bus, sent from here, so that the daemon does not need KIOCore and QtNetwork for them
++namespace org::kde::KDirNotify
++{
++static void emitSignal(const QString &name, const QVariant &what)
++{
++    auto message = QDBusMessage::createSignal(QStringLiteral("/"), QStringLiteral("org.kde.KDirNotify"), name);
++    message << what;
++    QDBusConnection::sessionBus().send(message);
++}
++static void emitFilesAdded(const QUrl &directory)
++{
++    emitSignal(QStringLiteral("FilesAdded"), directory.toString());
++}
++static void emitFilesRemoved(const QList<QUrl> &files)
++{
++    emitSignal(QStringLiteral("FilesRemoved"), QUrl::toStringList(files));
++}
++}
+ 
+ ResourceLinking::ResourceLinking(QObject *parent)
+     : QObject(parent)
+--- a/src/service/plugins/sqlite/StatsPlugin.cpp	2025-07-08 06:43:27
++++ b/src/service/plugins/sqlite/StatsPlugin.cpp	2026-12-24 08:19:55
+@@ -11,11 +11,12 @@
+ // Qt
+ #include <QDBusConnection>
+ #include <QFileSystemWatcher>
++#include <QMimeDatabase>
++#include <QUrl>
+ #include <QStringList>
+ 
+ // KDE
+ #include <kconfig.h>
+-#include <kfileitem.h>
+ 
+ // Boost
+ #include <boost/range/algorithm/binary_search.hpp>
+@@ -193,12 +194,11 @@
+     if (!QFile::exists(file))
+         return;
+ 
+-    KFileItem item(uri);
+-
+     if (insertResourceInfo(file)) {
+-        saveResourceMimetype(file, item.mimetype(), true);
++        // (nqs: what KFileItem says of a local file, without KIO)
++        saveResourceMimetype(file, QMimeDatabase().mimeTypeForFile(file).name(), true);
+ 
+-        const auto text = item.text();
++        const auto text = uri.fileName();
+         saveResourceTitle(file, text.isEmpty() ? _uri : text, true);
+     }
+ }
+--- a/src/service/plugins/sqlite/Utils.h	2025-07-08 06:43:27
++++ b/src/service/plugins/sqlite/Utils.h	2026-12-24 08:19:55
+@@ -6,7 +6,6 @@
+ 
+ #pragma once
+ 
+-#include <KCrash>
+ #include <QSqlQuery>
+ #include <common/database/schema/ResourcesDatabaseSchema.h>
+ #include <memory>
+@@ -48,7 +47,6 @@
+         if ((!success) && (errorCount++ < 2)) {
+             qCWarning(KAMD_LOG_RESOURCES) << query.lastQuery();
+             qCWarning(KAMD_LOG_RESOURCES) << query.lastError();
+-            KCrash::setErrorMessage(query.lastError().text());
+         }
+         Q_ASSERT_X(success, "Uils::exec", qPrintable(QStringLiteral("Query failed:") + query.lastError().text()));
+ 
+--- a/src/service/qtsql/CMakeLists.txt	1969-12-31 18:00:00
++++ b/src/service/qtsql/CMakeLists.txt	2026-12-24 08:21:40
+@@ -0,0 +1,41 @@
++# The part of QtSql the daemon uses (the classes, not the models), its SQLite driver and SQLite, linked into the daemon: QtSql is not among
++# the shared Qt libraries of the nqs disk, and a library of its own would be one more module for every thread of the daemon to instantiate.
++#   NQ_QTBASE_SRC  qtbase's source tree (6.8.2, the one the shared libraries are built from; build-kf-shared.sh exports $NQ)
++#   NQ_QTSQL_INC   a directory with QtSql's installed headers (…/include/qt6 of a build that has the module)
++#   NQ_SQLITE_TAR  SQLite's amalgamation as released, sqlite-autoconf-3460100.tar.gz (Debian 13 has 3.46.1 too)
++set (NQ_QTBASE_SRC $ENV{NQ}/src/qtbase CACHE PATH "")
++set (NQ_QTSQL_INC $ENV{NQ}/sysroot/usr/include/qt6 CACHE PATH "")
++set (NQ_SQLITE_TAR $ENV{NQ}/src/dl/sqlite-autoconf-3460100.tar.gz CACHE FILEPATH "")
++foreach (v NQ_QTBASE_SRC NQ_QTSQL_INC NQ_SQLITE_TAR)
++   if (NOT EXISTS "${${v}}")
++      message (FATAL_ERROR "qtsql: ${v} (${${v}}) is not there")
++   endif ()
++endforeach ()
++set (B ${CMAKE_CURRENT_BINARY_DIR})
++# (QtSql's headers alone: the directory they are in has another build's QtCore beside them)
++file (MAKE_DIRECTORY ${B}/include)
++file (CREATE_LINK ${NQ_QTSQL_INC}/QtSql ${B}/include/QtSql SYMBOLIC)
++file (ARCHIVE_EXTRACT INPUT ${NQ_SQLITE_TAR} DESTINATION ${B} PATTERNS "*/sqlite3.c" "*/sqlite3.h")
++set (SQLITE ${B}/sqlite-autoconf-3460100)
++set (K ${NQ_QTBASE_SRC}/src/sql/kernel)
++set (D ${NQ_QTBASE_SRC}/src/plugins/sqldrivers/sqlite)
++
++add_library (nqs_sqlite OBJECT ${SQLITE}/sqlite3.c nqs-sqlite-shm.c)
++target_include_directories (nqs_sqlite PRIVATE ${SQLITE})
++# (Debian's options that matter to the file or to what the daemon asks; no extensions are loaded here)
++target_compile_definitions (nqs_sqlite PRIVATE SQLITE_THREADSAFE=1 SQLITE_ENABLE_COLUMN_METADATA SQLITE_OMIT_LOAD_EXTENSION SQLITE_ENABLE_UNLOCK_NOTIFY
++   SQLITE_SECURE_DELETE SQLITE_MAX_VARIABLE_NUMBER=250000 HAVE_USLEEP=1 LONGDOUBLE_TYPE=double)   # (long double's helpers trap here; SQLite does without)
++target_compile_options (nqs_sqlite PRIVATE -w)
++
++add_library (nqs_qtsql STATIC
++   ${K}/qsqlcachedresult.cpp ${K}/qsqldatabase.cpp ${K}/qsqldriver.cpp ${K}/qsqldriver.h ${K}/qsqldriverplugin.cpp ${K}/qsqldriverplugin.h ${K}/qsqlerror.cpp
++   ${K}/qsqlfield.cpp ${K}/qsqlindex.cpp ${K}/qsqlquery.cpp ${K}/qsqlrecord.cpp ${K}/qsqlresult.cpp
++   ${D}/smain.cpp ${D}/qsql_sqlite.cpp ${D}/qsql_sqlite_p.h ${D}/qsql_sqlite_vfs.cpp
++   $<TARGET_OBJECTS:nqs_sqlite>)
++target_include_directories (nqs_qtsql
++   PUBLIC ${B}/include ${B}/include/QtSql
++   PRIVATE ${B}/include/QtSql/${Qt6Core_VERSION} ${B}/include/QtSql/${Qt6Core_VERSION}/QtSql ${SQLITE} ${K} ${D})
++target_compile_definitions (nqs_qtsql PRIVATE QT_BUILD_SQL_LIB QT_STATICPLUGIN QT_BUILDING_QT QT_USE_QSTRINGBUILDER)
++# (Qt's own code: without the project's stricter definitions)
++target_compile_options (nqs_qtsql PRIVATE -UQT_NO_URL_CAST_FROM_STRING -UQT_NO_SIGNALS_SLOTS_KEYWORDS -UQT_NO_CAST_FROM_ASCII -UQT_NO_CAST_TO_ASCII -UQT_NO_KEYWORDS -UQT_NO_FOREACH)
++target_link_libraries (nqs_qtsql PUBLIC Qt::Core PRIVATE Qt::CorePrivate)
+--- a/src/service/qtsql/nqs-sqlite-shm.c	1969-12-31 18:00:00
++++ b/src/service/qtsql/nqs-sqlite-shm.c	2026-12-24 08:21:10
+@@ -0,0 +1,231 @@
++/*
++ * SPDX-FileCopyrightText: 2026 the rvwasm authors
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ *
++ * SQLite's shared memory without an MMU, together with the emulated programs.
++ *
++ * In WAL mode every connection to a database maps the index of the write-ahead log, FILE-shm, shared and to be written. A kernel without an
++ * MMU does not map a file on a disk like that (ENODEV). rv, the emulator Debian's programs run in, gives its programs such a mapping anyway: a
++ * System V segment per mapped part of the file, found by a key made from the file's identity (rv/mm.c, live_attach() and segment_attach()).
++ * This is the same protocol for a native program, so that this daemon and a Debian program that reads its database (Debian's KRunner)
++ * have one index between them, as they had when the daemon was a Debian program too. The other native reader, plasmashell, maps nothing: it
++ * makes an index of its own from the log at every read (patches/nativeqt-sqlite.diff) and needs only the locks, which are the kernel's.
++ *
++ * SQLite is as released: it lets its system calls be replaced (sqlite3_vfs.xSetSystemCall). What changes with rv's format (RV_PAGE_SIZE,
++ * struct shared_head, LIVE_MAGIC, the key) has to change here.
++ *
++ * One difference: a segment that no live process has is started from nothing, not from the file, and so is what the file says of the first
++ * part. SQLite then makes the index from the log, which is always right; what a daemon that was killed left behind in the file or in the
++ * segment may be older than the log, and SQLite only knows by itself when nobody at all has the database open.
++ */
++#define _GNU_SOURCE
++#include "sqlite3.h"
++
++#include <errno.h>
++#include <fcntl.h>
++#include <pthread.h>
++#include <signal.h>
++#include <stddef.h>
++#include <stdint.h>
++#include <string.h>
++#include <sys/ipc.h>
++#include <sys/mman.h>
++#include <sys/shm.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#define RV_PAGE 4096u
++#define LIVE_MAGIC 0x3257524148535652ULL /* "RVSHARW2" */
++
++struct shared_head {
++    uint64_t magic;
++    uint64_t dev, ino, size, mtime_sec, mtime_nsec; /* live: size is the offset in the file, mtime_sec the number of pages */
++    uint64_t pidns;
++    volatile uint32_t ready;
++    volatile uint32_t pids[];
++};
++#define PIDS ((RV_PAGE - offsetof(struct shared_head, pids)) / sizeof(uint32_t))
++#define SAME offsetof(struct shared_head, ready)
++
++static struct part {
++    uint8_t *base;
++    int id;
++} parts[64];
++static pthread_mutex_t parts_mutex = PTHREAD_MUTEX_INITIALIZER;
++
++static uint64_t pidns(void)
++{
++    struct stat st;
++
++    return stat("/proc/self/ns/pid", &st) ? 0 : (uint64_t)st.st_ino;
++}
++
++/* Whether a live process other than this one is on the segment's list; those that are gone leave it. */
++static int others(struct shared_head *head)
++{
++    uint32_t me = (uint32_t)getpid();
++    int alive = 0;
++
++    for (unsigned i = 0; i < PIDS; i++) {
++        uint32_t pid = head->pids[i];
++
++        if (!pid || pid == me)
++            continue;
++        if (kill((pid_t)pid, 0) < 0 && errno == ESRCH)
++            __atomic_compare_exchange_n(&head->pids[i], &pid, 0, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
++        else
++            alive = 1;
++    }
++    return alive;
++}
++
++static void join(struct shared_head *head)
++{
++    uint32_t me = (uint32_t)getpid();
++
++    for (unsigned i = 0; i < PIDS; i++) {
++        uint32_t none = 0;
++
++        if (head->pids[i] == me || __atomic_compare_exchange_n(&head->pids[i], &none, me, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
++            return;
++    }
++}
++
++static int leave(struct shared_head *head)
++{
++    uint32_t me = (uint32_t)getpid();
++
++    for (unsigned i = 0; i < PIDS; i++) {
++        uint32_t pid = me;
++
++        __atomic_compare_exchange_n(&head->pids[i], &pid, 0, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
++    }
++    return !others(head);
++}
++
++static uint8_t *attach(int fd, uint64_t offset, uint64_t length)
++{
++    uint64_t pages = (length + RV_PAGE - 1) / RV_PAGE, h;
++    struct shared_head want = {.magic = LIVE_MAGIC, .size = offset, .mtime_sec = pages, .pidns = pidns()};
++    struct shared_head *head;
++    struct stat st;
++    unsigned at;
++    int key, id, created, waited = 0;
++
++    if (fstat(fd, &st) || !S_ISREG(st.st_mode))
++        return NULL;
++    want.dev = (uint64_t)st.st_dev;
++    want.ino = (uint64_t)st.st_ino;
++    h = want.dev * 0x9e3779b97f4a7c15ULL;
++    h = (h ^ want.ino) * 0x9e3779b97f4a7c15ULL;
++    h = (h ^ want.size) * 0x9e3779b97f4a7c15ULL;
++    h = (h ^ want.mtime_sec ^ want.mtime_nsec << 32) * 0x9e3779b97f4a7c15ULL;
++    h = (h ^ want.pidns) * 0x9e3779b97f4a7c15ULL;
++    key = (int)((h >> 33) | 0x40000000) ^ 1;
++
++    for (at = 0; at < sizeof parts / sizeof *parts && parts[at].base; at++)
++        ;
++    if (at == sizeof parts / sizeof *parts)
++        return NULL;
++    for (int attempt = 0; attempt < 3; attempt++) {
++        id = shmget(key, (size_t)(pages + 1) * RV_PAGE, IPC_CREAT | IPC_EXCL | 0600);
++        created = id >= 0;
++        if (!created && (errno != EEXIST || (id = shmget(key, 0, 0)) < 0))
++            return NULL;
++        head = shmat(id, NULL, 0);
++        if (head == (void *)-1) {
++            if (created)
++                shmctl(id, IPC_RMID, NULL);
++            return NULL;
++        }
++        if (!created) {
++            struct shmid_ds ds;
++            int stale = 0;
++
++            while (!head->ready && !stale) {
++                if (++waited % 50 == 0 && (shmctl(id, IPC_STAT, &ds) || (kill(ds.shm_cpid, 0) < 0 && errno == ESRCH)))
++                    stale = 1;
++                usleep(2000);
++            }
++            if (!stale && memcmp(head, &want, SAME)) {
++                shmdt(head); /* another file's */
++                return NULL;
++            }
++            if (stale || !others(head)) {
++                shmdt(head);
++                shmctl(id, IPC_RMID, NULL);
++                continue;
++            }
++        } else {
++            /* (New memory is zeros. The file's first part is what a later process would start from.) */
++            if (!offset) {
++                static const char zeros[RV_PAGE];
++
++                (void)!pwrite(fd, zeros, sizeof zeros, 0);
++            }
++            memcpy(head, &want, SAME);
++        }
++        join(head);
++        __atomic_store_n(&head->ready, 1, __ATOMIC_SEQ_CST);
++        parts[at].base = (uint8_t *)head + RV_PAGE;
++        parts[at].id = id;
++        return parts[at].base;
++    }
++    return NULL;
++}
++
++static void *shm_mmap(void *addr, size_t length, int prot, int flags, int fd, off_t offset)
++{
++    void *map;
++
++    if (!(flags & MAP_SHARED) || fd < 0)
++        return mmap(addr, length, prot, flags, fd, offset);
++    pthread_mutex_lock(&parts_mutex);
++    map = attach(fd, (uint64_t)offset, length);
++    pthread_mutex_unlock(&parts_mutex);
++    if (!map) {
++        errno = ENODEV;
++        return MAP_FAILED;
++    }
++    return map;
++}
++
++static int shm_munmap(void *addr, size_t length)
++{
++    unsigned at;
++
++    pthread_mutex_lock(&parts_mutex);
++    for (at = 0; at < sizeof parts / sizeof *parts && parts[at].base != addr; at++)
++        ;
++    if (at < sizeof parts / sizeof *parts) {
++        struct shared_head *head = (void *)(parts[at].base - RV_PAGE);
++        int last = leave(head);
++
++        shmdt(head);
++        if (last)
++            shmctl(parts[at].id, IPC_RMID, NULL);
++        parts[at].base = NULL;
++        pthread_mutex_unlock(&parts_mutex);
++        return 0;
++    }
++    pthread_mutex_unlock(&parts_mutex);
++    return munmap(addr, length);
++}
++
++/* (The machine's pages are 64 KiB, and SQLite would map two of its 32 KiB regions at a time; rv's programs, with pages of 4 KiB, map one.) */
++static int shm_getpagesize(void)
++{
++    return RV_PAGE;
++}
++
++/* Called before the first database is opened. */
++void nqs_sqlite_shared_memory(void)
++{
++    sqlite3_vfs *vfs = sqlite3_vfs_find("unix");
++
++    if (!vfs || vfs->iVersion < 3)
++        return;
++    vfs->xSetSystemCall(vfs, "mmap", (sqlite3_syscall_ptr)shm_mmap);
++    vfs->xSetSystemCall(vfs, "munmap", (sqlite3_syscall_ptr)shm_munmap);
++    vfs->xSetSystemCall(vfs, "getpagesize", (sqlite3_syscall_ptr)shm_getpagesize);
++}

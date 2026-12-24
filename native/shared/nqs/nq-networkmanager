@@ -1,0 +1,7 @@
+#!/bin/sh
+# nq-networkmanager (native/shared/extra/nqnetworkmanager): the stand-in for NetworkManager that shows the page's network relay as one Wi-Fi
+# network, rvRelay, on the system bus. A dylink main module: run through ld-wasm (tools/x/desktop starts this script).
+# No $(...) in this file: the machine's shell cannot fork without exec.
+NQS=${NQS:-/opt/nq-shared}
+export ICU_DATA=${ICU_DATA:-$NQS/usr/share/icu/76.1}
+exec $NQS/lib/ld-wasm $NQS/usr/lib/libexec/nq-networkmanager.bin "$@"

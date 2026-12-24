@@ -1,0 +1,13 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -132,7 +132,9 @@
+         # Qt6Designer links to OpenGLWidgets but doesnt find it
+         find_package(Qt6OpenGLWidgets ${REQUIRED_QT_VERSION})
+         # https://bugreports.qt.io/browse/QTBUG-114706
+-        add_library(Qt::OpenGLWidgets ALIAS Qt6::OpenGLWidgets)
++        if(TARGET Qt6::OpenGLWidgets) # nqshared: no OpenGL here
++            add_library(Qt::OpenGLWidgets ALIAS Qt6::OpenGLWidgets)
++        endif()
+     endif()
+ 
+     set(BUILDSYSTEM_INSTALL_DIR ${CMAKE_INSTALL_FULL_DATAROOTDIR}/${PHONON_LIB_SONAME}/buildsystem/)

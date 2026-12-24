@@ -1,0 +1,58 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -43,7 +43,6 @@
+ find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config
+                                                         Crash
+                                                         DBusAddons
+-                                                        DocTools
+                                                         FileMetaData
+                                                         I18n
+                                                         KIO
+@@ -103,14 +102,13 @@
+ add_subdirectory(kerfuffle)
+ add_subdirectory(part)
+ add_subdirectory(app)
+-add_subdirectory(doc)
++# nqshared: no KDocTools: no handbook
+ 
+ if(BUILD_TESTING)
+     add_subdirectory(autotests)
+ endif()
+ 
+ ki18n_install(po)
+-kdoctools_install(po)
+ 
+ ecm_qt_install_logging_categories(EXPORT ARK FILE ark.categories DESTINATION ${KDE_INSTALL_LOGGINGCATEGORIESDIR})
+ 
+--- a/app/CMakeLists.txt
++++ b/app/CMakeLists.txt
+@@ -91,7 +91,7 @@
+ install(TARGETS ark  ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+ install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/org.kde.ark.desktop DESTINATION ${KDE_INSTALL_APPDIR})
+ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/org.kde.ark.appdata.xml DESTINATION ${KDE_INSTALL_METAINFODIR})
+-install(FILES arkrc DESTINATION ${KDE_INSTALL_CONFDIR})
++install(FILES arkrc DESTINATION etc/xdg)
+ 
+ ############ ark_extract_here plugin ###############
+ 
+--- a/kerfuffle/jobs.cpp
++++ b/kerfuffle/jobs.cpp
+@@ -406,7 +406,8 @@
+     // Probably we need to take into account a small delta too,
+     // so, free space + 1% just for the sake of it.
+     QStorageInfo destinationStorage(m_destination);
+-    if (m_loadJob->extractedFilesSize() * 1.01 > destinationStorage.bytesAvailable()) {
++    // nqshared: a ramfs (no size: total 0) reports nothing available; only check a file system that has a size
++    if (destinationStorage.bytesTotal() > 0 && m_loadJob->extractedFilesSize() * 1.01 > destinationStorage.bytesAvailable()) {
+         onError(xi18n("No space available on device <filename>%1</filename>", m_destination), QString(), Kerfuffle::DestinationNotWritableError);
+         onFinished(false);
+         return;
+@@ -578,7 +579,7 @@
+ 
+     QStorageInfo destinationStorage(m_destinationDir);
+ 
+-    if (totalUncompressedSize > static_cast<qulonglong>(destinationStorage.bytesAvailable())) {
++    if (destinationStorage.bytesTotal() > 0 && totalUncompressedSize > static_cast<qulonglong>(destinationStorage.bytesAvailable())) {
+         onError(xi18n("No space available on device <filename>%1</filename>", m_destinationDir), QString(), Kerfuffle::DestinationNotWritableError);
+         onFinished(false);
+         return;

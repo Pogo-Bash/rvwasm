@@ -688,6 +688,9 @@
           : "the page's own panel and wallpaper"));
         sized = null;
         resizeSoon();	// (the strips the page keeps change)
+        if (window.rvPlasma && window.rvPlasma.shellChanged) {
+          window.rvPlasma.shellChanged();	// (the page's own panel and wallpaper are drawn, or not, from now on)
+        }
       }
     }
     desktopNow = shellVersion ? Math.max(1, v.getUint32(t + H_DESKTOP_CURRENT, true)) : 1;
@@ -3143,8 +3146,8 @@
     focusScreen();
   };
 
-  // The bar and the page around the machine are set as the landing page is (site/index.html: Catppuccin Mocha, JetBrains Mono,
-  // surface0 borders, mauve for what can be clicked); the same height as before, so the screen has the size it had.
+  // The bar over the machine's screen, and its settings: the page's look (dev.html: the same grounds, Inter, one mauve). The screen has all the
+  // rest of the window (wantedSize goes by where the stage is).
   // (Here and not in chrome.css: deploy.sh sends display.js and dev.html, which are all a change of the bar needs.)
   const barStyle = () => {
     const style = document.createElement("style");
@@ -3152,23 +3155,29 @@
     style.textContent = `
 html.rv-desk, html.rv-desk body { background: #11111b; color-scheme: dark; }
 html.rv-desk #rv-bar {
-  display: flex; align-items: center; gap: 10px; box-sizing: border-box; height: 28px; margin-bottom: 4px; padding: 0 6px 0 10px;
-  min-width: 0; overflow: hidden; border: 1px solid #313244; border-radius: 8px; background: #181825; color: #a6adc8;
-  font: 12px/1 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  display: flex; align-items: center; gap: 2px; box-sizing: border-box; height: 36px; margin: 0; padding: 0 6px 0 14px; min-width: 0; overflow: hidden;
+  background: #1e1e2e; color: #a6adc8; font: 500 13px/1 Inter, system-ui, sans-serif;
 }
-#rv-bar .rv-bar-brand { flex: none; font-weight: 700; color: #cba6f7; margin-right: 2px; }
-#rv-bar .rv-bar-btn, #rv-bar .rv-bar-select {
-  flex: none; height: 20px; padding: 0 8px; border: 1px solid #313244; border-radius: 4px; background: transparent; color: #bac2de;
-  font: inherit; cursor: pointer; transition: color .15s, border-color .2s, background .2s;
+#rv-bar .rv-bar-brand { flex: none; margin-right: 16px; font: 800 14px/1 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; letter-spacing: -.02em; color: #cdd6f4; }
+#rv-bar .rv-bar-status { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#rv-bar .rv-bar-gap { flex: 1 1 0; }
+#rv-bar .rv-bar-btn { flex: none; height: 28px; padding: 0 11px; border: 0; border-radius: 5px; background: none; color: #bac2de; font: inherit; cursor: pointer; }
+#rv-bar .rv-bar-btn:hover { background: #313244; color: #cdd6f4; }
+#rv-bar .rv-bar-btn:active, #rv-bar .rv-bar-btn[aria-expanded=true], html.rv-console #rv-bar .rv-bar-console { background: #45475a; color: #cdd6f4; }
+#rv-bar .rv-bar-btn:focus-visible, #rv-settings :focus-visible { outline: 2px solid #cdd6f4; outline-offset: 1px; }
+#rv-settings {
+  position: fixed; z-index: 36000; right: 6px; top: 42px; width: 340px; max-width: calc(100vw - 12px); box-sizing: border-box; padding: 6px 20px 18px;
+  border: 1px solid #45475a; border-radius: 8px; background: #1e1e2e; color: #cdd6f4; font: 14px/1.5 Inter, system-ui, sans-serif; box-shadow: 0 12px 32px #0008;
 }
-#rv-bar .rv-bar-btn:hover, #rv-bar .rv-bar-select:hover { border-color: #cba6f766; color: #cba6f7; }
-#rv-bar .rv-bar-btn:active { background: #313244; }
-#rv-bar .rv-bar-btn:focus-visible, #rv-bar .rv-bar-select:focus-visible, #rv-bar input:focus-visible { outline: 2px solid #cba6f7; outline-offset: 2px; }
-#rv-bar .rv-bar-select { max-width: 15rem; padding: 0 4px; background: #1e1e2e; color-scheme: dark; }
-#rv-bar .rv-bar-label { flex: none; display: flex; align-items: center; gap: 6px; color: #7f849c; }
-#rv-bar .rv-bar-label input { margin: 0; accent-color: #cba6f7; }
-#rv-bar .rv-bar-status { flex: 0 1 auto; min-width: 0; margin-left: 0; color: #7f849c; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-@media (max-width: 1000px) { #rv-bar .rv-bar-brand { display: none; } }
+#rv-settings[hidden] { display: none; }
+#rv-settings > * { display: block; padding: 14px 0; } #rv-settings > * + * { border-top: 1px solid #313244; } #rv-settings > :last-child { padding-bottom: 0; }
+#rv-settings b { display: block; font-weight: 600; } #rv-settings small { display: block; font-size: 13px; line-height: 1.5; color: #a6adc8; }
+#rv-settings select { width: 100%; height: 34px; margin-top: 8px; padding: 0 8px; border: 1px solid #45475a; border-radius: 6px; background: #11111b; color: #cdd6f4; font: inherit; }
+#rv-settings .rv-set-check { display: grid; grid-template-columns: 1fr auto; gap: 0 16px; align-items: center; cursor: pointer; }
+#rv-settings input { width: 18px; height: 18px; margin: 0; accent-color: #cba6f7; } #rv-settings .rv-set-check small { grid-column: 1 / -1; }
+#rv-settings a { color: inherit; text-decoration-color: #cba6f7; text-underline-offset: 3px; }
+@media (max-width: 820px) { #rv-bar .rv-bar-brand { display: none; } #rv-bar .rv-bar-btn { padding: 0 8px; } }
+@media (max-width: 460px) { #rv-bar .rv-bar-page { display: none; } }
 `;
     document.head.appendChild(style);
   };
@@ -3176,32 +3185,34 @@ html.rv-desk #rv-bar {
   let layoutSelect = null, layoutsShown = "", barStatus = null;
   const setupBar = () => {
     barStyle();
-    const brand = document.createElement("span");
-    brand.className = "rv-bar-brand";
-    brand.textContent = "rvwasm";
-    bar.appendChild(brand);
-    const button = (label, what, run) => {
-      const b = document.createElement("button");
-      b.className = "rv-bar-btn";
-      b.textContent = label;
-      b.title = what;
-      b.tabIndex = -1;
+    const make = (tag, props = {}, ...children) => {
+      const e = Object.assign(document.createElement(tag), props);
+      e.append(...children);
+      return e;
+    };
+    bar.appendChild(make("span", { className: "rv-bar-brand", textContent: "rvwasm" }));
+    // What a program that is slow to start is doing (dev.html, launchNote: "Starting Kate... 17 s", "Launched Kate (57 s)"), and other short
+    // messages: here, so that nothing is drawn over the machine's display.
+    barStatus = bar.appendChild(make("span", { className: "rv-bar-status" }));
+    const launch = bar.appendChild(make("div", { id: "launchnote", hidden: true }));
+    launch.setAttribute("role", "status");
+    launch.setAttribute("aria-live", "polite");
+    bar.appendChild(make("span", { className: "rv-bar-gap" }));
+    const button = (label, what, run, keepFocus = false) => {
+      const b = make("button", { type: "button", className: "rv-bar-btn", textContent: label, title: what, tabIndex: -1 });
       b.addEventListener("pointerdown", (event) => event.preventDefault());
       b.addEventListener("click", () => {
         run();
-        focusScreen();
+        if (!keepFocus) {
+          focusScreen();
+        }
       });
-      bar.appendChild(b);
-      return b;
+      return bar.appendChild(b);
     };
-    button("Fullscreen", "The screen alone, with the keys the system would take (Alt-Tab, ...)", fullscreen);
-    button("Page to host", "The page of the browser window in front (Firefox, Chromium), opened in this computer's browser (Alt-Shift-O)", sendPage);
     // Files from this computer into the machine's ~/Downloads, as a drop on the screen does: for those who
     // do not think of dragging them there. (The other way: rv-host-save FILE in the machine, or Dolphin's
     // "Save to This Computer".)
-    const picker = document.createElement("input");
-    picker.type = "file";
-    picker.multiple = true;
+    const picker = bar.appendChild(make("input", { type: "file", multiple: true }));
     picker.style.display = "none";
     picker.addEventListener("change", () => {
       if (picker.files && picker.files.length) {
@@ -3210,48 +3221,63 @@ html.rv-desk #rv-bar {
       picker.value = "";
       focusScreen();
     });
-    bar.appendChild(picker);
-    button("Files to machine", "Copy files from this computer into the machine's ~/Downloads (dropping them on the screen does the same)", () => picker.click());
-    const label = document.createElement("label");
-    label.className = "rv-bar-label";
-    label.textContent = "Keyboard ";
-    layoutSelect = document.createElement("select");
-    layoutSelect.className = "rv-bar-select";
-    layoutSelect.tabIndex = -1;
-    layoutSelect.addEventListener("change", () => {
-      setLayout(layoutSelect.value);
-      focusScreen();
-    });
-    label.appendChild(layoutSelect);
-    bar.appendChild(label);
+    button("Send files", "Copy files from this computer into the machine's Downloads folder (dropping them on the screen does the same)", () => picker.click());
+    button("Open page outside", "Open the page of the machine's browser window in this computer's browser (Alt-Shift-O)", sendPage).classList.add("rv-bar-page");
+    if (window.rvBoot) {
+      button("Console", "The machine's serial console: a shell outside the desktop", () => window.rvBoot.console(), true).classList.add("rv-bar-console");
+    }
+
+    const settingsBox = document.body.appendChild(make("div", { id: "rv-settings", hidden: true }));
+    settingsBox.setAttribute("role", "dialog");
+    settingsBox.setAttribute("aria-label", "Settings");
+    layoutSelect = make("select");
+    layoutSelect.addEventListener("change", () => setLayout(layoutSelect.value));
+    settingsBox.append(make("label", {}, make("b", { textContent: "Keyboard layout" }), make("small", { textContent: "Match the keyboard you type on." }), layoutSelect));
     if (isMac) {
-      const cmd = document.createElement("label");
-      cmd.className = "rv-bar-label";
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.tabIndex = -1;
-      box.checked = settings.cmdAsCtrl;
+      const box = make("input", { type: "checkbox", checked: settings.cmdAsCtrl });
       box.addEventListener("change", () => {
         settings.cmdAsCtrl = box.checked;
         saveSettings();
-        focusScreen();
       });
-      cmd.appendChild(box);
-      cmd.appendChild(document.createTextNode(" Cmd is Ctrl"));
-      cmd.title = "Cmd-C, Cmd-V, Cmd-Z, ... as Ctrl-C, Ctrl-V, Ctrl-Z (Ctrl-Shift-C, ... in a terminal); other keys with Cmd are Super";
-      bar.appendChild(cmd);
+      settingsBox.append(make("label", { className: "rv-set-check" }, make("b", { textContent: "Cmd works as Ctrl" }), box,
+        make("small", { textContent: "Cmd-C copies and Cmd-V pastes, in a terminal too. Other keys with Cmd are the Meta key." })));
     }
-    barStatus = document.createElement("span");
-    barStatus.className = "rv-bar-status";
-    bar.appendChild(barStatus);
-    // What a program that is slow to start is doing (dev.html, launchNote: "Starting Kate... 17 s", "Launched Kate (57 s)"), at the
-    // right end, so that nothing is drawn over the machine's display.
-    const launch = document.createElement("div");
-    launch.id = "launchnote";
-    launch.setAttribute("role", "status");
-    launch.setAttribute("aria-live", "polite");
-    launch.hidden = true;
-    bar.appendChild(launch);
+    const kept = make("small");
+    settingsBox.append(make("div", {}, make("b", { textContent: "Your files" }), kept));
+    const open = button("Settings", "Keyboard and storage", () => showSettings(settingsBox.hidden), true);
+    open.setAttribute("aria-expanded", "false");
+    const showSettings = (yes) => {
+      if (settingsBox.hidden === !yes) {
+        return;
+      }
+      settingsBox.hidden = !yes;
+      open.setAttribute("aria-expanded", String(yes));
+      if (!yes) {
+        focusScreen();
+        return;
+      }
+      layoutSelect.focus();
+      kept.textContent = "They stay in this browser, on this computer.";
+      if (navigator.storage && navigator.storage.estimate) {
+        navigator.storage.estimate().then(({ usage }) => {
+          if (usage > 1e6) {
+            kept.textContent = "They stay in this browser, on this computer. With the system's disk that is " + (usage < 1e9 ? Math.round(usage / 1e6) + " MB" : (usage / 1e9).toFixed(1) + " GB") + " now.";
+          }
+        }, () => {});
+      }
+    };
+    document.addEventListener("pointerdown", (event) => {
+      if (!settingsBox.hidden && !settingsBox.contains(event.target) && event.target !== open) {
+        showSettings(false);
+      }
+    }, true);
+    settingsBox.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        showSettings(false);
+      }
+      event.stopPropagation();	// (these keys are not the machine's)
+    });
+    button("Full screen", "The screen alone, with the keys the system would take (Alt-Tab, ...)", fullscreen);
   };
 
   // Once a frame: what the bar shows (the layouts the server has, the one in use).

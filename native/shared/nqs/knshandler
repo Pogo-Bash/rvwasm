@@ -1,0 +1,16 @@
+#!/bin/sh
+# KPackage's installer for a "kns://KNSRC/PROVIDER/ID" dependency (a Global Theme that needs a colour scheme, an icon theme ...):
+# libKF6Package runs `knshandler URL` from KPACKAGE_DEP_RESOLVERS_PATH (nqs-run sets it to this directory).
+# The native one (frameworkintegration 6.13.0's kpackage-install-handlers/kns made to take several URLs, shared/extra/frameworkintegration, built by
+# shared/build-kf-shared.sh frameworkintegration) runs through ld-wasm on the shared KNewStuffCore of this disk. If it fails, Debian's
+# (knshandler-debian, beside this file) is tried, so a package that only the old path could install still installs.
+# No $(...) in this file: the machine's shell cannot fork without exec.
+NQS=${NQS:-/opt/nq-shared}
+H=$NQS/usr/lib/libexec/kf6/kpackagehandlers
+if [ -x $H/knshandler.bin ] && [ -x $NQS/lib/ld-wasm ]; then
+	if $NQS/lib/ld-wasm $H/knshandler.bin "$@"; then
+		exit 0
+	fi
+	echo "knshandler: the native handler failed, trying Debian's" >&2
+fi
+exec $H/knshandler-debian "$@"

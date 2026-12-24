@@ -9,7 +9,7 @@
 # yet (Mesa is static in the static build; a shared EGL comes with Quick), no Sql.
 set -e
 . "$(dirname "$0")/env.sh"
-export NQ_LAUNCHER=ccache
+export NQ_LAUNCHER=${NQ_LAUNCHER-ccache}   # (in-container.sh: none)
 mods=${*:-qtbase qtwayland}
 REF=${NQS_LD_WASM:-$NQ/ref/ld-wasm}     # a copy of the prototype's ld-wasm (tests/wasmdyn/out/ld-wasm): the C library's exports
 for m in $mods; do

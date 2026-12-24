@@ -1,0 +1,35 @@
+--- a/src/kioworkers/http/http.cpp
++++ b/src/kioworkers/http/http.cpp
+@@ -36,7 +36,24 @@
+ #ifndef Q_OS_WIN
+ #include <sys/utsname.h>
+ #endif
++
++#ifdef QT_STATICPLUGIN
++// nativeqt: a static worker is a factory the program runs in a thread of its own (patches/nativeqt-kio.diff), named as
++// kcoreaddons_add_plugin names a plugin's factory (static plugins are found by it). One worker serves http, https and the dav protocols:
++// the protocol name only reaches WorkerBase, the URL's own scheme decides everything else.
++#include <KIO/WorkerFactory>
++class kio_http_factory : public KIO::WorkerFactory
++{
++    Q_OBJECT
++    Q_PLUGIN_METADATA(IID "org.kde.kio.worker.http" FILE "http.json")
+ 
++public:
++    std::unique_ptr<KIO::WorkerBase> createWorker(const QByteArray &pool, const QByteArray &app) override
++    {
++        return std::make_unique<HTTPProtocol>(QByteArrayLiteral("http"), pool, app);
++    }
++};
++#else
+ // Pseudo plugin class to embed meta data
+ class KIOPluginForMetaData : public QObject
+ {
+@@ -56,6 +73,7 @@
+     return 0;
+ }
+ }
++#endif
+ 
+ class Cookies : public QNetworkCookieJar
+ {

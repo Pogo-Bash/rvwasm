@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.kde.ActivityManager
+Exec=/opt/nq-shared/lib/ld-wasm /opt/nq-shared/usr/lib/libexec/kactivitymanagerd

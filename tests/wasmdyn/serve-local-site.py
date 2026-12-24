@@ -56,6 +56,7 @@ RELAY_ORIGIN = os.environ.get("RELAY_ORIGIN", "http://localhost:8000")
 # While this file exists the relay is "down" for the page: open WebSockets are closed, new ones refused (a gate that needs to lose and get back the relay: touch/rm it).
 RELAY_DROP_FILE = os.environ.get("RELAY_DROP_FILE", "/tmp/rv-relay-drop")
 LATENCY = float(os.environ.get("LATENCY_MS", "0")) / 1000
+SITE_DIR = os.environ.get("SITE_DIR", "")   # the tree's site/: then / is the landing page (else the machine, as before)
 SITE_HANG_FILE = os.environ.get("SITE_HANG_FILE", "/tmp/rv-site-hang")
 PIECE_DROP_FILE = os.environ.get("PIECE_DROP_FILE", "/tmp/rv-piece-drop")
 PACKED_DIR = os.environ.get("PACKED_DIR", "")
@@ -188,6 +189,11 @@ class H(http.server.SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         p = path.split("?")[0].split("#")[0]
+        if SITE_DIR and not p.startswith(("/dl/", "/disk/")):   # (the landing page and its files first, as Caddy's @site matcher)
+            f = os.path.join(SITE_DIR, os.path.normpath(p).lstrip("/"))
+            f = os.path.join(f, "index.html") if os.path.isdir(f) else f
+            if os.path.isfile(f):
+                return f
         if p in ("/", "/desktop", "/desktop/"):
             p = "/dev.html"
         return os.path.join(www, os.path.normpath(p).lstrip("/"))

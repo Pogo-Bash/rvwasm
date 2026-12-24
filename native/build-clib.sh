@@ -9,7 +9,7 @@ shift 2
 S=$NQ_SRC/$n
 B=$NQ_BUILD/clib-$n
 [ -e $B/.nq-installed ] && [ -z "$NQ_REDO" ] && { echo "$n: built already"; exit 0; }
-export NQ_LAUNCHER=ccache
+export NQ_LAUNCHER=${NQ_LAUNCHER-ccache}   # (in-container.sh: none)
 case $kind in
 cmake)
 	cmake -S $S -B $B -G Ninja -DCMAKE_TOOLCHAIN_FILE=$NQ_TREE/toolchain.cmake -DCMAKE_BUILD_TYPE=Release \

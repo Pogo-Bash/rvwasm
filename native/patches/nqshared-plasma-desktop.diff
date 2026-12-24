@@ -1,0 +1,75 @@
+
+--- a/kcms/access/kcmaccess.cpp
++++ b/kcms/access/kcmaccess.cpp
+@@ -19,20 +19,20 @@
+ #include <QStandardPaths>
+ #include <QWindow>
+ #include <QValidator>
+-#include <QtGui/private/qtx11extras_p.h>
++// nqshared (no X11): #include <QtGui/private/qtx11extras_p.h>
+ 
+ #include <KConfigGroup>
+-#include <KKeyServer>
++// nqshared: #include <KKeyServer>
+ #include <KLocalizedString>
+ #include <KNotifyConfigWidget>
+ #include <KPluginFactory>
+ #include <KSharedConfig>
+-#include <X11/XKBlib.h>
+-#include <X11/Xlib.h>
++// nqshared (no X11): #include <X11/XKBlib.h>
++// nqshared (no X11): #include <X11/Xlib.h>
+ 
+-#define XK_MISCELLANY
+-#define XK_XKB_KEYS
+-#include <X11/keysymdef.h>
++// nqshared (no X11): #define XK_MISCELLANY
++// nqshared (no X11): #define XK_XKB_KEYS
++// nqshared (no X11): #include <X11/keysymdef.h>
+ 
+ #include "kcmaccessibilityactivationgestures.h"
+ #include "kcmaccessibilitybell.h"
+@@ -46,6 +46,7 @@
+ 
+ K_PLUGIN_FACTORY_WITH_JSON(KCMAccessFactory, "kcm_access.json", registerPlugin<KAccessConfig>(); registerPlugin<AccessibilityData>();)
+ 
++#if 0 // nqshared: the X11 mouse keys shortcut text
+ QString mouseKeysShortcut(Display *display)
+ {
+     // Calculate the keycode
+@@ -138,6 +139,7 @@
+         : modifiers & NumMask                          ? i18n("Press %1 while NumLock is active", keyname)
+                                                        : i18n("Press %1", keyname);
+ }
++#endif
+ 
+ class IntValidatorWithSuffix : public QIntValidator
+ {
+@@ -161,7 +163,7 @@
+ KAccessConfig::KAccessConfig(QObject *parent, const KPluginMetaData &metaData)
+     : KQuickManagedConfigModule(parent, metaData)
+     , m_data(new AccessibilityData(this))
+-    , m_desktopShortcutInfo(QX11Info::isPlatformX11() ? mouseKeysShortcut(QX11Info::display()) : QString())
++    , m_desktopShortcutInfo(QString())
+ {
+     qmlRegisterAnonymousType<MouseSettings>("org.kde.plasma.access.kcm", 0);
+     qmlRegisterAnonymousType<BellSettings>("org.kde.plasma.access.kcm", 0);
+
+--- a/kcms/dateandtime/CMakeLists.txt
++++ b/kcms/dateandtime/CMakeLists.txt
+@@ -27,14 +27,4 @@
+ )
+ install(TARGETS kcm_clock  DESTINATION ${KDE_INSTALL_PLUGINDIR}/plasma/kcms/systemsettings_qwidgets )
+ 
+-########### next target ###############
+-#This is only needed when not using timedated and can be removed in future
+-
+-add_executable(kcmdatetimehelper helper.cpp ${helper_mocs})
+-target_link_libraries(kcmdatetimehelper KF6::AuthCore KF6::ConfigCore)
+-
+-install(TARGETS kcmdatetimehelper DESTINATION ${KAUTH_HELPER_INSTALL_DIR})
+-kauth_install_helper_files(kcmdatetimehelper org.kde.kcontrol.kcmclock root)
+-
+-kauth_install_actions(org.kde.kcontrol.kcmclock kcmclock_actions.actions)
+-
++# nqshared: the kauth helper (it sets the clock without timedated) is not built: no polkit here

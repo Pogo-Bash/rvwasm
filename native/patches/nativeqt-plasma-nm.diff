@@ -1,0 +1,150 @@
+--- a/libs/handler.cpp	2026-10-15 01:42:14.204626460 -0500
++++ b/libs/handler.cpp	2026-10-15 01:42:14.222626410 -0500
+@@ -6,7 +6,6 @@
+ 
+ #include "handler.h"
+ #include "configuration.h"
+-#include "connectioneditordialog.h"
+ #include "plasma_nm_libs.h"
+ #include "uiutils.h"
+ 
+@@ -21,7 +20,6 @@
+ #include <NetworkManagerQt/WirelessDevice>
+ #include <NetworkManagerQt/WirelessSetting>
+ 
+-#include <libnm/nm-vpn-plugin-info.h>
+ 
+ #include <ModemManagerQt/Manager>
+ #include <ModemManagerQt/ModemDevice>
+@@ -47,7 +45,6 @@
+ 
+ #include <QCoroCore>
+ #include <QCoroDBus>
+-#include <nm-client.h>
+ 
+ #define AGENT_SERVICE "org.kde.kded6"
+ #define AGENT_PATH "/modules/networkmanagement"
+@@ -133,30 +130,7 @@
+                 co_return;
+             }
+ 
+-            // Check missing NetworkManager VPN plugin
+-            GSList *networkManagerPlugins = nullptr;
+-            networkManagerPlugins = nm_vpn_plugin_info_list_load();
+-
+-            NMVpnPluginInfo *plugin_info = nm_vpn_plugin_info_list_find_by_service(networkManagerPlugins, vpnSetting->serviceType().toStdString().c_str());
+-
+-            if (!plugin_info) {
+-                qCWarning(PLASMA_NM_LIBS_LOG) << "VPN" << vpnSetting->serviceType() << "not found, skipping";
+-                auto notification = new KNotification(QStringLiteral("MissingVpnPlugin"), KNotification::Persistent, this);
+-                notification->setComponentName(QStringLiteral("networkmanagement"));
+-                notification->setTitle(con->name());
+-                notification->setText(i18n("NetworkManager is missing support for '%1' VPN connections.", pluginBaseName));
+-                notification->setIconName(QStringLiteral("dialog-error"));
+-
+-                auto installAction = notification->addAction(i18n("Install"));
+-                connect(installAction, &KNotificationAction::activated, this, [notification, pluginBaseName] {
+-                    auto *job = new KIO::OpenUrlJob(QUrl(QStringLiteral("appstream:network-manager-") + pluginBaseName));
+-                    job->setStartupId(notification->xdgActivationToken().toUtf8());
+-                    job->start();
+-                });
+-
+-                notification->sendEvent();
+-                co_return;
+-            }
++            // nativeqt: NetworkManager's VPN plugin list (libnm, glib) is not here; there is no VPN to check
+         }
+     }
+ 
+@@ -324,19 +298,9 @@
+         m_tmpDevicePath = device;
+         m_tmpSpecificPath = specificObject;
+ 
+-        QPointer<ConnectionEditorDialog> editor = new ConnectionEditorDialog(settings);
+-        editor->setAttribute(Qt::WA_DeleteOnClose);
+-        editor->show();
+-
+-        if (KWindowSystem::isPlatformX11()) {
+-            KX11Extras::setState(editor->winId(), NET::KeepAbove);
+-        }
+-
+-        connect(editor.data(), &ConnectionEditorDialog::accepted, [editor, device, specificObject, this]() { //
+-            addAndActivateConnectionDBus(editor->setting(), device, specificObject);
+-        });
+-        editor->setModal(true);
+-        editor->show();
++        // nativeqt: enterprise Wi-Fi needs the connection editor (Qt Widgets dialogs, Qca), which is not built here: the one network this machine has,
++        // the page's relay (nq-networkmanager), is open.
++        qCWarning(PLASMA_NM_LIBS_LOG) << "Enterprise Wi-Fi needs the connection editor, which this build has not got";
+     } else {
+         if (securityType == NetworkManager::StaticWep) {
+             wifiSecurity->setKeyMgmt(NetworkManager::WirelessSecuritySetting::Wep);
+@@ -386,57 +350,6 @@
+     }
+ }
+ 
+-struct AddConnectionData {
+-    QString id;
+-    Handler *handler;
+-};
+-
+-void add_connection_cb(GObject *client, GAsyncResult *result, gpointer user_data)
+-{
+-    AddConnectionData *data = static_cast<AddConnectionData *>(user_data);
+-
+-    GError *error = nullptr;
+-    NMRemoteConnection *connection = nm_client_add_connection2_finish(NM_CLIENT(client), result, NULL, &error);
+-
+-    if (error) {
+-        KNotification *notification = new KNotification(QStringLiteral("FailedToAddConnection"), KNotification::CloseOnTimeout, data->handler);
+-        notification->setTitle(i18n("Failed to add connection %1", data->id));
+-        notification->setComponentName(QStringLiteral("networkmanagement"));
+-        notification->setText(QString::fromUtf8(error->message));
+-        notification->setIconName(QStringLiteral("dialog-warning"));
+-        notification->sendEvent();
+-
+-        g_error_free(error);
+-    } else {
+-        KNotification *notification = new KNotification(QStringLiteral("ConnectionAdded"), KNotification::CloseOnTimeout, data->handler);
+-        notification->setText(i18n("Connection %1 has been added", data->id));
+-        notification->setComponentName(QStringLiteral("networkmanagement"));
+-        notification->setTitle(data->id);
+-        notification->setIconName(QStringLiteral("dialog-information"));
+-        notification->sendEvent();
+-
+-        g_object_unref(connection);
+-    }
+-
+-    delete data;
+-}
+-
+-void Handler::addConnection(NMConnection *connection)
+-{
+-    NMClient *client = nm_client_new(nullptr, nullptr);
+-
+-    AddConnectionData *userData = new AddConnectionData{QString::fromUtf8(nm_connection_get_id(connection)), this};
+-
+-    nm_client_add_connection2(client,
+-                              nm_connection_to_dbus(connection, NM_CONNECTION_SERIALIZE_ALL),
+-                              NM_SETTINGS_ADD_CONNECTION2_FLAG_TO_DISK,
+-                              nullptr,
+-                              true,
+-                              nullptr,
+-                              add_connection_cb,
+-                              userData);
+-}
+-
+ QCoro::Task<void> Handler::addAndActivateConnectionDBus(const NMVariantMapMap &map, const QString &device, const QString &specificObject)
+ {
+     const QString name = map.value(QStringLiteral("connection")).value(QStringLiteral("id")).toString();
+--- a/libs/handler.h	2026-10-15 01:42:14.205626457 -0500
++++ b/libs/handler.h	2026-10-15 01:42:14.222626410 -0500
+@@ -49,8 +49,6 @@
+         return m_ongoingScansCount != 0;
+     }
+ 
+-    void addConnection(NMConnection *connection);
+-
+ public Q_SLOTS:
+     /**
+      * Activates given connection

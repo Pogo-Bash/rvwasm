@@ -2,31 +2,98 @@
 # /init for the Linux/Wasm system: upstream's, plus registering the riscv64
 # emulator so that riscv64 programs run like any other executable.
 
-mount -t proc none /proc
-mount -t sysfs none /sys
+# Every process here is a Web Worker, 20-50 ms from its start to its end whatever it does, and this script and `debian` used to be
+# some 90 of them. So the small commands (mount, mkdir, mknod, ifconfig ...) are collected with `q` and handed by `go` to ONE process,
+# rv-do (tools/x/rv-do.c), which knows them; what follows a `go` can count on them being done. Without rv-do in the boot image (or
+# if it does not work) `q` runs each command itself, at once, and `go` has nothing to do.
+export PATH=/sbin:/usr/sbin:/bin:/usr/bin   # (the kernel starts /init without one)
+RVDO=/usr/lib/wlserver/rv-do
+[ -x $RVDO ] || RVDO=
+batch=
+q() {
+	if [ -n "$RVDO" ]; then
+		batch="$batch$*
+"
+	else
+		"$@"
+	fi
+}
+go() {
+	[ -z "$batch" ] || $RVDO "$batch"
+	batch=
+}
+mounted() {   # is something mounted on DIR (read by the shell itself)
+	found=
+	while read -r dev dir rest; do
+		[ "$dir" != "$1" ] || found=1
+	done < /proc/mounts
+	[ -n "$found" ]
+}
+# The words rv-do knows that are no programs, for a machine without it.
+quiet() { "$@" 2> /dev/null; }
+put() { printf '%s' "$2" > "$1"; }
+cksum_to() { cksum < "$2" > "$1"; }
+same_sha256() {   # FILE SUMFILE COMMAND...: COMMAND, if FILE is the one SUMFILE names
+	sha256sum "$1" > /tmp/np-sum.$$ 2> /dev/null
+	read -r have rest < /tmp/np-sum.$$
+	read -r want < "$2"
+	rm -f /tmp/np-sum.$$
+	shift 2
+	[ "$have" != "$want" ] || "$@"
+}
+
+q mount -t proc none /proc
+q mount -t sysfs none /sys
 
 # Device nodes programs expect; the base image only has the console.
-[ -e /dev/null ] || mknod -m 666 /dev/null c 1 3
-[ -e /dev/zero ] || mknod -m 666 /dev/zero c 1 5
-[ -e /dev/full ] || mknod -m 666 /dev/full c 1 7
-[ -e /dev/random ] || mknod -m 666 /dev/random c 1 8
-[ -e /dev/urandom ] || mknod -m 666 /dev/urandom c 1 9
-[ -e /dev/tty ] || mknod -m 666 /dev/tty c 5 0
+[ -e /dev/null ] || q mknod -m 666 /dev/null c 1 3
+[ -e /dev/zero ] || q mknod -m 666 /dev/zero c 1 5
+[ -e /dev/full ] || q mknod -m 666 /dev/full c 1 7
+[ -e /dev/random ] || q mknod -m 666 /dev/random c 1 8
+[ -e /dev/urandom ] || q mknod -m 666 /dev/urandom c 1 9
+[ -e /dev/tty ] || q mknod -m 666 /dev/tty c 5 0
 
 # The display, the kernel's virtual terminals on it, the keyboard and the
 # pointer, and pseudo-terminals.
-[ -e /dev/fb0 ] || mknod -m 666 /dev/fb0 c 29 0
+[ -e /dev/fb0 ] || q mknod -m 666 /dev/fb0 c 29 0
 for n in 0 1 2 3 4 5 6 7 8; do
-	[ -e /dev/tty$n ] || mknod -m 620 /dev/tty$n c 4 $n
+	[ -e /dev/tty$n ] || q mknod -m 620 /dev/tty$n c 4 $n
 done
 # (The nodes, directories and links of /dev come with the boot image since tools/cpio-devnodes.py: each line here
-# skips then. Made at boot they cost a process each, 40-50 ms of Worker birth apiece, 0.6 s in all.)
-[ -d /dev/input ] && [ -d /dev/pts ] || mkdir -p /dev/input /dev/pts
-[ -e /dev/input/event0 ] || mknod -m 660 /dev/input/event0 c 13 64
-[ -e /dev/input/event1 ] || mknod -m 660 /dev/input/event1 c 13 65
-[ -e /dev/input/event2 ] || mknod -m 660 /dev/input/event2 c 13 66
-[ -e /dev/ptmx ] || mknod -m 666 /dev/ptmx c 5 2
-mount -t devpts none /dev/pts 2> /dev/null
+# skips then.)
+[ -d /dev/input ] && [ -d /dev/pts ] || q mkdir -p /dev/input /dev/pts
+[ -e /dev/input/event0 ] || q mknod -m 660 /dev/input/event0 c 13 64
+[ -e /dev/input/event1 ] || q mknod -m 660 /dev/input/event1 c 13 65
+[ -e /dev/input/event2 ] || q mknod -m 660 /dev/input/event2 c 13 66
+[ -e /dev/ptmx ] || q mknod -m 666 /dev/ptmx c 5 2
+q quiet mount -t devpts none /dev/pts
+
+# Somewhere to make a file that is at once unlinked: the base image has no
+# /tmp, and this kernel has no memfd_create(), so programs that want a file
+# in memory (rv itself, for a guest's memfd_create()) would have nowhere.
+# The root file system is in memory anyway.
+q mkdir -p /tmp /run /dev/shm
+q chmod 1777 /tmp /dev/shm
+
+# Hand every riscv64 ELF executable (and position-independent executable) to
+# /bin/rv. This is the magic/mask pair QEMU's binfmt configuration uses.
+# F: the kernel opens /bin/rv now and keeps it, so that riscv64 programs also
+# start where /bin/rv is not to be found by that name: inside a chroot (see
+# tools/debian-enter).
+q mount -t binfmt_misc none /proc/sys/fs/binfmt_misc
+q put /proc/sys/fs/binfmt_misc/register ':rv64:M::\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\xf3\x00:\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff:/bin/rv:F'
+first=$batch
+go
+if [ ! -e /proc/self ]; then   # rv-do is there but does not work: its commands again, and all that follow, one process each
+	rm -f $RVDO   # (`debian` and the desktop script look for it too)
+	RVDO=
+	IFS='
+'
+	for line in $first; do
+		unset IFS
+		$line
+	done
+fi
 
 # The sound card (sound/drivers/wasm_audio.c), if the kernel has it: /dev/snd/controlC0, pcmC0D0p and timer,
 # by the numbers the kernel gives them.
@@ -35,53 +102,31 @@ for dev in /sys/class/sound/*/dev; do
 	name=${dev%/dev}
 	name=${name##*/}
 	IFS=: read -r major minor < "$dev"
-	mkdir -p /dev/snd
-	[ -e /dev/snd/$name ] || mknod -m 666 /dev/snd/$name c "$major" "$minor"
+	[ -d /dev/snd ] || q mkdir -p /dev/snd
+	[ -e /dev/snd/$name ] || q mknod -m 666 /dev/snd/$name c "$major" "$minor"
 done
-
-# Somewhere to make a file that is at once unlinked: the base image has no
-# /tmp, and this kernel has no memfd_create(), so programs that want a file
-# in memory (rv itself, for a guest's memfd_create()) would have nowhere.
-# The root file system is in memory anyway.
-mkdir -p /tmp /run /dev/shm
-chmod 1777 /tmp /dev/shm
-
-# Hand every riscv64 ELF executable (and position-independent executable) to
-# /bin/rv. This is the magic/mask pair QEMU's binfmt configuration uses.
-# F: the kernel opens /bin/rv now and keeps it, so that riscv64 programs also
-# start where /bin/rv is not to be found by that name: inside a chroot (see
-# tools/debian-enter).
-mount -t binfmt_misc none /proc/sys/fs/binfmt_misc
-printf '%s' ':rv64:M::\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\xf3\x00:\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff:/bin/rv:F' \
-	> /proc/sys/fs/binfmt_misc/register
 
 # The disk, if the page gave the machine one (drivers/block/wasm_blk.c,
 # dev.html?disk=NAME): a Debian system, mounted where `debian` looks for it.
 # noatime: reading a file should not make the disk write.
 if [ -e /sys/block/wda/dev ]; then
 	IFS=: read -r major minor < /sys/block/wda/dev
-	mknod /dev/wda b "$major" "$minor"
-	mkdir -p /debian
-	mount -t ext4 -o noatime /dev/wda /debian
+	q mknod /dev/wda b "$major" "$minor"
+	q mkdir -p /debian
+	q mount -t ext4 -o noatime /dev/wda /debian
 fi
 
 # The second disk, if there is one: a person's own files, as the home
 # directory (root's: there is one user). The browser keeps it apart from the
 # system's image (tools/www/dev.html), and it starts out as an empty file
 # system: the first time, what the system's image has in the home directory
-# is copied over.
-if [ -e /sys/block/wdb/dev ] && [ -d /debian/root ]; then
+# is copied over. (On /mnt first; it goes to its place below, once it is known
+# whether it is new.)
+if [ -e /sys/block/wdb/dev ]; then
 	IFS=: read -r major minor < /sys/block/wdb/dev
-	mknod /dev/wdb b "$major" "$minor"
-	mkdir -p /mnt
-	if mount -t ext4 -o noatime /dev/wdb /mnt 2> /dev/null; then
-		if [ ! -e /mnt/.home-of ]; then
-			cp -a /debian/root/. /mnt/
-			echo "root, on a disk of its own (see /init of the machine)" > /mnt/.home-of
-		fi
-		umount /mnt
-		mount -t ext4 -o noatime /dev/wdb /debian/root
-	fi
+	q mknod /dev/wdb b "$major" "$minor"
+	q mkdir -p /mnt
+	q quiet mount -t ext4 -o noatime /dev/wdb /mnt
 fi
 
 # On the terminal, from the kernel, only what is critical: a failed allocation
@@ -93,14 +138,18 @@ echo 3 > /proc/sys/kernel/printk
 # the kernel command line (epoch=SECONDS). And the size of the page's
 # terminal (term=COLUMNSxROWS), which the console cannot ask for: programs
 # that draw on the whole screen go by it.
+# (cmdline, and the arguments further down that stand alone, are read here once.)
 read -r cmdline < /proc/cmdline
+nqs= autostart=1
 for arg in $cmdline; do
 	case $arg in
-	epoch=*) /bin/date -s "@${arg#epoch=}" > /dev/null ;;
+	epoch=*) q date -s "@${arg#epoch=}" ;;
 	term=*x*)
 		size="${arg#term=}"
-		/bin/stty cols "${size%x*}" rows "${size#*x}" < /dev/console 2> /dev/null
+		q quiet stty -F /dev/console cols "${size%x*}" rows "${size#*x}"
 		;;
+	rvdl=1) nqs=1 ;;
+	autostart=0) autostart=0 ;;
 	esac
 done
 
@@ -108,31 +157,15 @@ done
 # holds the shared Qt/KF6 libraries and the native KCalc and Konsole on them (nativeqt/shared/build-nqs-image.sh; the
 # desktop's launcher shows them as "(native)" entries). Read-only, on /opt/nq-shared, and again on /debian/opt/nq-shared,
 # where the chroot (and the launcher in it) finds it. Without the flag nothing here runs: no mount, no directory.
-for arg in $cmdline; do
-	case $arg in
-	rvdl=1)
-		if [ -e /sys/block/wdb/dev ] && [ -e /sys/block/wdc/dev ]; then
-			IFS=: read -r major minor < /sys/block/wdc/dev
-			mknod /dev/wdc b "$major" "$minor"
-			mkdir -p /opt/nq-shared
-			if mount -t ext4 -o ro,noatime /dev/wdc /opt/nq-shared 2> /dev/null; then
-				if [ -x /opt/nq-shared/lib/ld-wasm ]; then
-					if [ -d /debian/usr ]; then
-						mkdir -p /debian/opt/nq-shared
-						mount -o bind /opt/nq-shared /debian/opt/nq-shared
-					fi
-				else
-					umount /opt/nq-shared
-				fi
-			fi
-		fi
-		;;
-	esac
-done
+if [ -n "$nqs" ] && [ -e /sys/block/wdb/dev ] && [ -e /sys/block/wdc/dev ]; then
+	IFS=: read -r major minor < /sys/block/wdc/dev
+	q mknod /dev/wdc b "$major" "$minor"
+	q mkdir -p /opt/nq-shared
+	q quiet mount -t ext4 -o ro,noatime /dev/wdc /opt/nq-shared
+fi
 
 # The network: a fixed address on the little network the relay provides
 # (tools/net-relay.py). Without a relay nothing answers, and nothing is lost.
-# (By their full names: there is no PATH yet that has /sbin.)
 # (ip=ADDRESS on the command line: the relay has a different one for every
 # page that is connected to it.)
 address=10.0.5.2
@@ -145,52 +178,71 @@ for arg in $cmdline; do
 	dns=10.0.5.*) echo "nameserver ${arg#dns=}" > /etc/resolv.conf ;;
 	esac
 done
-/sbin/ifconfig lo 127.0.0.1 up 2> /dev/null
-if /sbin/ifconfig eth0 "$address" netmask 255.255.255.0 up 2> /dev/null; then
-	/sbin/route add default gw 10.0.5.1
+q quiet ifconfig lo 127.0.0.1 up
+if [ -e /sys/class/net/eth0 ]; then
+	q quiet ifconfig eth0 "$address" netmask 255.255.255.0 up
+	q quiet route add default gw 10.0.5.1
+fi
+go
+
+# What could only be asked once the disks were mounted. The home disk: new (then the system's files first), and to its place.
+if mounted /mnt; then
+	if [ -d /debian/root ]; then
+		if [ ! -e /mnt/.home-of ]; then
+			cp -a /debian/root/. /mnt/
+			echo "root, on a disk of its own (see /init of the machine)" > /mnt/.home-of
+		fi
+		q mount -o move /mnt /debian/root
+	else
+		q umount /mnt
+	fi
+fi
+# The nqs disk: is it one, and into the Debian system.
+if [ -x /opt/nq-shared/lib/ld-wasm ]; then
+	if [ -d /debian/usr ]; then
+		q mkdir -p /debian/opt/nq-shared
+		q mount -o bind /opt/nq-shared /debian/opt/nq-shared
+	fi
+elif [ -n "$nqs" ] && mounted /opt/nq-shared; then
+	q umount /opt/nq-shared
 fi
 
 # What the disk says to start at boot (/etc/rvwasm/autostart in the Debian system: the release image starts its
 # desktop so, tools/build-debian-image.sh release-root), in the background, inside Debian (`debian`), with what it
 # prints in /root/autostart.log there; the shell prompt comes up as always. Not when the page says autostart=0
 # (dev.html?autostart=0).
-autostart=1
-for arg in $cmdline; do
-	case $arg in
-	autostart=0) autostart=0 ;;
-	esac
-done
-if [ -x /debian/etc/rvwasm/autostart ]; then
+if [ -x /debian/etc/rvwasm/autostart ] && [ -x /debian/usr/bin/bash ]; then
 	if [ $autostart = 1 ]; then
-		# (No $(...) here: the shell cannot fork without exec on this kernel, and /init would die of it.)
+		# (No $(...) here: the shell cannot fork without exec on this kernel, and /init would die of it. Nor sed: a process.)
 		echo -n "autostart: "
-		/bin/sed -n 's/^# rvwasm-autostart: //p' /debian/etc/rvwasm/autostart 2> /dev/null
+		run="/bin/bash -c"   # (a script that names its shell is started as it is: one start of bash less)
+		while IFS= read -r line; do
+			case $line in
+			"#!"*) run= ;;
+			"# rvwasm-autostart: "*) echo "${line#"# rvwasm-autostart: "}" ;;
+			esac
+		done < /debian/etc/rvwasm/autostart
 		echo "  (its log: debian cat /root/autostart.log; ?autostart=0 to boot to the prompt only)"
-		# (Debian's mounts made first, here: `debian` typed at the prompt meanwhile would make them twice.)
-		# (With a PATH: the kernel starts /init without one, and `debian` runs mount, chroot and the like by name.)
-		export PATH=/sbin:/usr/sbin:/bin:/usr/bin
-		/bin/debian true < /dev/null > /dev/console 2>&1
+		# Debian's mounts, made first, here (`debian` typed at the prompt meanwhile would make them twice): `debian` itself, read in by
+		# this shell, which with RV_MOUNTS=1 only makes them (in the same batch) and says how to enter the system ($ENTER).
+		RV_MOUNTS=1
+		. /bin/debian
+		go
 		# The native programs' first launch used to copy the Qt plugins/QML files into /run/nqs one process at a time
 		# (nqs-run's loop: 598 spawns, 46 s). Here it is done at boot, in the background, by ONE process (tools/x/nqs-copy.c),
 		# into /debian/run/nqs.build, and renamed to /debian/run/nqs (what nqs-run sees as /run/nqs) with its `ready` inside, last:
 		# nqs-run, unchanged, then finds `ready` and skips its loop. A launch that comes before the rename does the old copy itself;
-		# the rename then fails (its /run/nqs exists) and this copy is thrown away.
+		# the rename then fails (its /run/nqs exists) and this copy is thrown away. (The two directories are what nqs-run takes with cp -a.)
 		if [ -x /usr/lib/wlserver/nqs-copy ] && [ -x /opt/nq-shared/lib/ld-wasm ] && [ -d /debian/opt/nq-shared ] &&
 			[ -f /opt/nq-shared/share/nqs/maps.list ] && [ ! -e /debian/run/nqs ]; then
-			(
-				nb=/debian/run/nqs.build
-				/bin/rm -rf $nb
-				/bin/mkdir -p $nb/share &&
-					/bin/cp -a /opt/nq-shared/usr/share/mime $nb/share/ &&
-					/bin/rm -f $nb/share/mime/mime.cache &&
-					{ [ ! -d /opt/nq-shared/usr/lib/qt6/qml ] || { /bin/mkdir -p $nb/lib/qt6 && /bin/cp -a /opt/nq-shared/usr/lib/qt6/qml $nb/lib/qt6/; }; } &&
-					/usr/lib/wlserver/nqs-copy /opt/nq-shared $nb /debian/run/nqs || /bin/rm -rf $nb
-			) < /dev/null > /dev/console 2>&1 &
+			/usr/lib/wlserver/nqs-copy /opt/nq-shared /debian/run/nqs.build /debian/run/nqs \
+				/opt/nq-shared/usr/share/mime share /opt/nq-shared/usr/lib/qt6/qml lib/qt6 < /dev/null > /dev/console 2>&1 &
 		fi
-		/bin/debian /etc/rvwasm/autostart < /dev/null > /dev/console 2>&1 &
+		$ENTER $run /etc/rvwasm/autostart < /dev/null > /dev/console 2>&1 &
 	else
 		echo "autostart: off (?autostart=0); start it with: debian /etc/rvwasm/autostart &"
 	fi
 fi
+go
 
 exec /sbin/init -s

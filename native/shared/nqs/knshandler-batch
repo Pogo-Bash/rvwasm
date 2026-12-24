@@ -1,0 +1,9 @@
+#!/bin/sh
+# KPackage's handler for ALL the "kns://KNSRC/PROVIDER/ID" dependencies of one package at once (nativeqt's KPackage patch,
+# patches/nqshared-kpackage.diff, runs this beside knshandler when it is there): the native knshandler.bin installs them in one process,
+# four at a time (providers loaded once per knsrc file). Exit 0 only when every one is installed; otherwise KPackage runs the failed batch again
+# one by one through nqs/knshandler (which falls back to Debian's), so the error names the dependency.
+# No $(...) in this file: the machine's shell cannot fork without exec.
+NQS=${NQS:-/opt/nq-shared}
+H=$NQS/usr/lib/libexec/kf6/kpackagehandlers
+exec $NQS/lib/ld-wasm $H/knshandler.bin "$@"

@@ -1,0 +1,88 @@
+--- a/src/kpackage/private/packagejobthread.cpp
++++ b/src/kpackage/private/packagejobthread.cpp
+@@ -126,7 +126,7 @@
+     return ok;
+ }
+ 
+-static QString resolveHandler(const QString &scheme)
++static QString resolveHandler(const QString &scheme, const QString &suffix = QStringLiteral("handler"))
+ {
+     QString envOverride = qEnvironmentVariable("KPACKAGE_DEP_RESOLVERS_PATH");
+     QStringList searchDirs;
+@@ -135,9 +135,47 @@
+     }
+     searchDirs.append(QStringLiteral(KDE_INSTALL_FULL_LIBEXECDIR_KF "/kpackagehandlers"));
+     // We have to use QStandardPaths::findExecutable here to handle the .exe suffix on Windows.
+-    return QStandardPaths::findExecutable(scheme + QLatin1String("handler"), searchDirs);
++    return QStandardPaths::findExecutable(scheme + suffix, searchDirs);
+ }
+ 
++// nativeqt: install the dependencies that have a batch handler with one process per scheme; returns the ones that are installed.
++static QList<QUrl> installDependenciesBatch(const QList<QUrl> &urls)
++{
++    QList<QUrl> done;
++    QStringList schemes;
++    for (const QUrl &url : urls) {
++        if (!schemes.contains(url.scheme())) {
++            schemes.append(url.scheme());
++        }
++    }
++    for (const QString &scheme : std::as_const(schemes)) {
++        QList<QUrl> group;
++        for (const QUrl &url : urls) {
++            if (url.scheme() == scheme) {
++                group.append(url);
++            }
++        }
++        const QString handler = resolveHandler(scheme, QStringLiteral("handler-batch"));
++        if (group.size() < 2 || handler.isEmpty()) {
++            continue;
++        }
++        QStringList arguments;
++        for (const QUrl &url : std::as_const(group)) {
++            arguments.append(url.toString());
++        }
++        QProcess process;
++        process.setProgram(handler);
++        process.setArguments(arguments);
++        process.setProcessChannelMode(QProcess::ForwardedChannels);
++        process.start();
++        process.waitForFinished(-1);
++        if (process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0) {
++            done.append(group);
++        }
++    }
++    return done;
++}
++
+ bool PackageJobThread::installDependency(const QUrl &destUrl)
+ {
+     auto handler = resolveHandler(destUrl.scheme());
+@@ -300,6 +338,7 @@
+     // install dependencies
+     const QStringList optionalDependencies{QStringLiteral("sddmtheme.knsrc")};
+     const QStringList dependencies = meta.value(QStringLiteral("X-KPackage-Dependencies"), QStringList());
++    QList<QUrl> depUrls;
+     for (const QString &dep : dependencies) {
+         QUrl depUrl(dep);
+         const QString knsrcFilePath = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QLatin1String("knsrcfiles/") + depUrl.host());
+@@ -307,8 +346,18 @@
+             qWarning() << "Skipping depdendency due to knsrc files being missing" << depUrl;
+             continue;
+         }
++        depUrls.append(depUrl);
++    }
++    // nativeqt: the dependencies of one scheme go to ONE handler process when there is a "<scheme>handler-batch" beside the handlers (our
++    // native knshandler: providers loaded once, connections reused, a few installs at a time); a batch that fails is run again one by one
++    // below, so the error names the dependency that failed.
++    const QList<QUrl> batched = installDependenciesBatch(depUrls);
++    for (const QUrl &depUrl : std::as_const(depUrls)) {
++        if (batched.contains(depUrl)) {
++            continue;
++        }
+         if (!installDependency(depUrl)) {
+-            d->errorMessage = i18n("Could not install dependency: '%1'", dep);
++            d->errorMessage = i18n("Could not install dependency: '%1'", depUrl.toString());
+             d->errorCode = PackageJob::JobError::PackageCopyError;
+             return false;
+         }
